@@ -37,7 +37,7 @@ export function PosProductCard({
       className={posProductCardClass({ active, disabled: outOfStock })}
       onClick={onClick}
     >
-      <div className="relative aspect-[5/4] w-full overflow-hidden rounded-xl bg-gradient-to-br from-[#0066FF]/8 via-muted/30 to-muted">
+      <div className="relative aspect-[4/3] sm:aspect-[5/4] w-full overflow-hidden rounded-xl bg-gradient-to-br from-[#0066FF]/8 via-muted/30 to-muted">
         {imageUrl ? (
           <Image
             src={imageUrl}

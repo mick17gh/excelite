@@ -2,7 +2,8 @@
 
 import { ThemeToggle } from "@/components/theme-toggle";
 import Link from "next/link";
-import { ArrowLeft, LayoutDashboard, ShoppingCart } from "lucide-react";
+import { ArrowLeft, LayoutDashboard, Moon, ShoppingCart, Sun } from "lucide-react";
+import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -45,6 +46,7 @@ export function PosShell({
 }: PosShellProps) {
   const router = useRouter();
   const { data: session } = authClient.useSession();
+  const { resolvedTheme, setTheme } = useTheme();
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   const user = {
@@ -70,10 +72,10 @@ export function PosShell({
 
   return (
     <SessionIdleGate>
-    <div className="flex h-screen flex-col bg-[#F8FAF8] dark:bg-background">
+    <div className="flex h-screen h-[100dvh] flex-col bg-[#F8FAF8] dark:bg-background">
       <header className="relative shrink-0 border-b border-[#001F5C]/10 bg-white dark:bg-card shadow-sm">
         <div className="absolute inset-x-0 bottom-0 h-0.5 bg-gradient-to-r from-transparent via-[#0066FF] to-transparent opacity-80" />
-        <div className="flex items-center justify-between px-4 py-2.5">
+        <div className="flex items-center justify-between px-2 py-2 sm:px-4 sm:py-2.5">
           <div className="flex items-center gap-3 min-w-0">
             <Link href={backHref}>
               <Button
@@ -119,7 +121,9 @@ export function PosShell({
                 Dashboard
               </Link>
             </Button>
-            <ThemeToggle />
+            <div className="hidden sm:block">
+              <ThemeToggle />
+            </div>
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -168,6 +172,17 @@ export function PosShell({
                     <a href="/dashboard/settings">Settings</a>
                   </DropdownMenuItem>
                 ) : null}
+                <DropdownMenuItem
+                  className="sm:hidden"
+                  onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+                >
+                  {resolvedTheme === "dark" ? (
+                    <Sun className="mr-2 h-4 w-4" />
+                  ) : (
+                    <Moon className="mr-2 h-4 w-4" />
+                  )}
+                  {resolvedTheme === "dark" ? "Light mode" : "Dark mode"}
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   className="text-destructive focus:text-destructive"
@@ -182,7 +197,7 @@ export function PosShell({
         </div>
       </header>
 
-      <main className="flex-1 overflow-hidden p-3 md:p-4">{children}</main>
+      <main className="min-h-0 flex-1 overflow-hidden p-2 sm:p-3 md:p-4">{children}</main>
     </div>
     </SessionIdleGate>
   );

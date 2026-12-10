@@ -37,6 +37,8 @@ import {
   Send,
   WifiOff,
   ScanBarcode,
+  ArrowLeft,
+  ChevronRight,
 } from "lucide-react";
 import { v4 as uuidv4 } from "uuid";
 import {
@@ -269,6 +271,7 @@ export function PosContent({
   const [optionPickerItem, setOptionPickerItem] = useState<MenuItem | null>(null);
   const [pickerSelections, setPickerSelections] = useState<Record<string, string[]>>({});
   const [isRecentOrdersOpen, setIsRecentOrdersOpen] = useState(false);
+  const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [branchTableServiceEnabled, setBranchTableServiceEnabled] = useState(false);
 
   useEffect(() => {
@@ -795,6 +798,7 @@ export function PosContent({
           toast.success(`Order #${result.data.orderNumber} placed on table ${tableLabel ?? ""}`);
         }
         setCart([]);
+        setMobileCartOpen(false);
         setWaiterOrderNote("");
         void refreshStockAvailability();
       } catch {
@@ -896,6 +900,7 @@ export function PosContent({
         description: "Will upload when you are back online.",
       });
       setCart([]);
+      setMobileCartOpen(false);
     };
 
     startTransition(async () => {
@@ -986,6 +991,7 @@ export function PosContent({
           });
         }
         setCart([]);
+        setMobileCartOpen(false);
         void refreshStockAvailability();
       } catch (e) {
         console.warn("[POS] Network error, queueing offline:", e);
@@ -1014,7 +1020,7 @@ export function PosContent({
   const selectedBranch = liveBranches.find((b) => b.id === branchId);
 
   return (
-    <div className="flex h-[calc(100vh-72px)] flex-col gap-3">
+    <div className="flex h-full min-h-0 flex-col gap-3">
       {!isOnline ? (
         <Alert className="shrink-0 border-amber-500/40 bg-amber-500/8 py-2.5 rounded-xl">
           <WifiOff className="h-4 w-4 text-amber-700" />
@@ -1062,7 +1068,7 @@ export function PosContent({
               </div>
             </div>
 
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:flex-wrap">
+            <div className="flex flex-wrap items-center gap-2">
               <p className={cn(posSectionLabelClass, "hidden sm:block shrink-0")}>
                 {businessMode === "RETAIL" ? "Sale type" : "Order type"}
               </p>
@@ -1086,25 +1092,26 @@ export function PosContent({
                 })}
               </div>
 
-              <div className="flex items-center gap-2 sm:ml-auto">
+              <div className="ml-auto flex items-center gap-2">
               {kitchenStations.length > 0 && (
                 <Button
                   variant={autoSendToKitchen ? "default" : "outline"}
                   size="sm"
                   className={cn(
-                    "h-9 rounded-lg",
+                    "h-9 rounded-lg px-2.5 sm:px-3",
                     autoSendToKitchen && "servgo-header-gradient text-white shadow-sm shadow-[#0066FF]/20",
                   )}
                   onClick={() => setAutoSendToKitchen(!autoSendToKitchen)}
                   title="Toggle auto-send to kitchen"
+                  aria-label="Toggle auto-send to kitchen"
                 >
-                  <ChefHat className="h-4 w-4 mr-1.5" />
-                  Kitchen
+                  <ChefHat className="h-4 w-4 sm:mr-1.5" />
+                  <span className="hidden sm:inline">Kitchen</span>
                 </Button>
               )}
               {kitchenStations.length > 0 && (
                 <Select value={selectedStation} onValueChange={setSelectedStation}>
-                  <SelectTrigger className="w-[120px] h-9 text-xs rounded-lg">
+                  <SelectTrigger className="w-[104px] sm:w-[120px] h-9 text-xs rounded-lg">
                     <SelectValue placeholder="Station" />
                   </SelectTrigger>
                   <SelectContent>
@@ -1192,7 +1199,7 @@ export function PosContent({
 
         {/* Menu Grid */}
         <ScrollArea className="flex-1 min-h-0 px-2 md:px-3">
-          <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 p-1 pb-4">
+          <div className="grid gap-2.5 sm:gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 p-1 pb-24 md:pb-4">
             {filteredMenu.map((m) => {
               const qtyOnProduct = cart
                 .filter((c) => c.menuItemId === m.id)
@@ -1224,11 +1231,27 @@ export function PosContent({
         </ScrollArea>
       </div>
 
-      {/* Right Panel - Cart */}
-      <div className={cn(posPanelClass, "w-[min(380px,100%)] flex flex-col shrink-0")}>
+      {/* Right Panel - Cart (side panel from md, full-screen sheet on phones) */}
+      <div
+        className={cn(
+          posPanelClass,
+          "flex-col md:static md:z-auto md:flex md:w-[380px] md:shrink-0 md:rounded-2xl md:border",
+          mobileCartOpen
+            ? "fixed inset-0 z-[60] flex rounded-none border-0 animate-in slide-in-from-bottom duration-200 md:animate-none"
+            : "hidden",
+        )}
+      >
         {/* Cart Header */}
-        <div className={cn(posPanelHeaderClass, "flex items-center justify-between px-4 py-3.5")}>
+        <div className={cn(posPanelHeaderClass, "flex items-center justify-between px-4 py-3.5 pt-[max(0.875rem,env(safe-area-inset-top))] md:pt-3.5")}>
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileCartOpen(false)}
+              className="-ml-1 flex h-9 w-9 items-center justify-center rounded-full hover:bg-white/10 md:hidden"
+              aria-label="Back to products"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </button>
             <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-white/10">
               <ShoppingCart className="h-5 w-5" />
               {cartItemCount > 0 && (
@@ -1267,6 +1290,13 @@ export function PosContent({
               <p className="text-sm text-muted-foreground mt-1">
                 Tap products to add them
               </p>
+              <Button
+                variant="outline"
+                className="mt-4 rounded-xl md:hidden"
+                onClick={() => setMobileCartOpen(false)}
+              >
+                Browse products
+              </Button>
             </div>
           ) : (
             <div className="space-y-2">
@@ -1276,7 +1306,7 @@ export function PosContent({
                   className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/20 p-2.5"
                 >
                   <div className="flex-1 min-w-0">
-                    <h4 className="font-medium text-xs leading-tight truncate">{l.name}</h4>
+                    <h4 className="font-medium text-sm md:text-xs leading-tight truncate">{l.name}</h4>
                     {l.configurationLabel ? (
                       <p className="text-[10px] text-muted-foreground line-clamp-2 mt-0.5">
                         {l.configurationLabel}
@@ -1295,7 +1325,7 @@ export function PosContent({
                     <Button
                       size="icon"
                       variant="outline"
-                      className="h-6 w-6 rounded-full"
+                      className="h-8 w-8 rounded-full md:h-6 md:w-6"
                       onClick={() => setQty(l.lineKey, l.quantity - 1)}
                       disabled={isPending}
                     >
@@ -1307,7 +1337,7 @@ export function PosContent({
                     <Button
                       size="icon"
                       variant="outline"
-                      className="h-6 w-6 rounded-full"
+                      className="h-8 w-8 rounded-full md:h-6 md:w-6"
                       onClick={() => setQty(l.lineKey, l.quantity + 1)}
                       disabled={isPending}
                     >
@@ -1316,7 +1346,7 @@ export function PosContent({
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="h-6 w-6 rounded-full text-destructive hover:text-destructive hover:bg-destructive/10"
+                      className="h-8 w-8 rounded-full text-destructive hover:text-destructive hover:bg-destructive/10 md:h-6 md:w-6"
                       onClick={() => removeFromCart(l.lineKey)}
                       disabled={isPending}
                     >
@@ -1331,7 +1361,7 @@ export function PosContent({
         </div>
 
         {/* Cart Footer - Fixed at bottom */}
-        <div className="border-t bg-card p-4 space-y-3 shrink-0">
+        <div className="border-t bg-card p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 shrink-0 md:pb-4">
           {cart.length > 0 && (
             <>
               <div className="space-y-2">
@@ -1480,6 +1510,53 @@ export function PosContent({
           )}
         </div>
       </div>
+
+      {/* Mobile cart bar */}
+      {!mobileCartOpen ? (
+        <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 md:hidden">
+          <button
+            key={cartItemCount}
+            type="button"
+            onClick={() => setMobileCartOpen(true)}
+            className={cn(
+              "flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left shadow-xl transition-colors",
+              cartItemCount > 0
+                ? "bg-[#001F5C] text-white animate-storefront-cart-shake"
+                : "border border-border bg-card text-muted-foreground",
+            )}
+          >
+            <span className="flex items-center gap-3">
+              <span
+                className={cn(
+                  "relative flex h-10 w-10 items-center justify-center rounded-xl",
+                  cartItemCount > 0 ? "bg-white/10" : "bg-[#0066FF]/10 text-[#0052CC]",
+                )}
+              >
+                <ShoppingCart className="h-5 w-5" />
+                {cartItemCount > 0 ? (
+                  <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#0066FF] px-1 text-[10px] font-bold text-white">
+                    {cartItemCount}
+                  </span>
+                ) : null}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">
+                  {cartItemCount > 0
+                    ? `${cartItemCount} item${cartItemCount === 1 ? "" : "s"}`
+                    : "Cart is empty"}
+                </span>
+                <span className={cn("block text-xs", cartItemCount > 0 ? "text-white/70" : "")}>
+                  {cartItemCount > 0 ? "View cart & checkout" : "Recent orders"}
+                </span>
+              </span>
+            </span>
+            <span className="flex items-center gap-1.5 text-base font-bold">
+              {cartItemCount > 0 ? formatCurrency(total) : null}
+              <ChevronRight className="h-5 w-5 opacity-70" />
+            </span>
+          </button>
+        </div>
+      ) : null}
 
       {/* Payment Modal */}
       <PaymentModal
