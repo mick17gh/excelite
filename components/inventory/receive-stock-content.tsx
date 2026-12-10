@@ -30,6 +30,7 @@ import { useCurrency } from "@/contexts/currency-context";
 import {
   lookupInventoryByBarcode,
   receiveStock,
+  searchInventoryForReceive,
   type ScannedInventoryItem,
 } from "@/lib/actions/inventory";
 import { normalizeScannedCode, unitAllowsDecimal } from "@/lib/inventory/receive-stock";
@@ -143,6 +144,10 @@ export function ReceiveStockContent({ branches, suppliers, categories, defaultBr
 
   const manualInputRef = useRef<HTMLInputElement>(null);
   const lookupSeqRef = useRef(0);
+  const searchSeqRef = useRef(0);
+  const [suggestions, setSuggestions] = useState<ScannedInventoryItem[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [suggestionsFor, setSuggestionsFor] = useState("");
 
   const branchName = branches.find((b) => b.id === branchId)?.name ?? "";
 
@@ -219,6 +224,19 @@ export function ReceiveStockContent({ branches, suppliers, categories, defaultBr
     setBranchId(nextId);
   };
 
+  const openItemCard = useCallback(
+    (item: ScannedInventoryItem) => {
+      const existing = lines.find((l) => l.itemId === item.id);
+      setCard({
+        kind: "item",
+        item,
+        qty: "",
+        cost: String(existing?.unitCost ?? item.unitCost),
+      });
+    },
+    [lines],
+  );
+
   const handleCode = useCallback(
     async (raw: string) => {
       const code = normalizeScannedCode(raw);
@@ -241,22 +259,55 @@ export function ReceiveStockContent({ branches, suppliers, categories, defaultBr
           setCard({ kind: "not_found", code });
           return;
         }
-        const item = result.data;
-        const existing = lines.find((l) => l.itemId === item.id);
-        setCard({
-          kind: "item",
-          item,
-          qty: "",
-          cost: String(existing?.unitCost ?? item.unitCost),
-        });
+        openItemCard(result.data);
       } catch {
         if (seq === lookupSeqRef.current) toast.error("Couldn't look up that barcode");
       } finally {
         if (seq === lookupSeqRef.current) setLookingUp(false);
       }
     },
-    [branchId, lines],
+    [branchId, openItemCard],
   );
+
+  useEffect(() => {
+    const query = manualCode.trim();
+    if (!branchId || query.length < 2) return;
+    const seq = ++searchSeqRef.current;
+    const timer = window.setTimeout(async () => {
+      setSearching(true);
+      try {
+        const result = await searchInventoryForReceive(branchId, query);
+        if (seq !== searchSeqRef.current) return;
+        setSuggestions(result.success ? result.data : []);
+        setSuggestionsFor(query);
+      } catch {
+        if (seq === searchSeqRef.current) setSuggestions([]);
+      } finally {
+        if (seq === searchSeqRef.current) setSearching(false);
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [branchId, manualCode]);
+
+  const updateManualCode = (value: string) => {
+    setManualCode(value);
+    if (value.trim().length < 2) {
+      searchSeqRef.current++;
+      setSuggestions([]);
+      setSearching(false);
+    }
+  };
+
+  const pickSuggestion = (item: ScannedInventoryItem) => {
+    searchSeqRef.current++;
+    lookupSeqRef.current++;
+    setManualCode("");
+    setSuggestions([]);
+    setSearching(false);
+    setLookingUp(false);
+    setLastSummary(null);
+    openItemCard(item);
+  };
 
   useBarcodeScanner({
     enabled: !cameraOpen && !addItemOpen && !saving,
@@ -266,6 +317,18 @@ export function ReceiveStockContent({ branches, suppliers, categories, defaultBr
   const submitManual = (event: React.FormEvent) => {
     event.preventDefault();
     const code = manualCode;
+    const exact = suggestions.find(
+      (s) => s.sku.toLowerCase() === code.trim().toLowerCase(),
+    );
+    const onlyMatch =
+      suggestionsFor === code.trim() && suggestions.length === 1 ? suggestions[0] : null;
+    if (!exact && onlyMatch) {
+      pickSuggestion(onlyMatch);
+      return;
+    }
+    searchSeqRef.current++;
+    setSuggestions([]);
+    setSearching(false);
     setManualCode("");
     void handleCode(code);
   };
@@ -538,16 +601,62 @@ export function ReceiveStockContent({ branches, suppliers, categories, defaultBr
                   <Input
                     ref={manualInputRef}
                     value={manualCode}
-                    onChange={(e) => setManualCode(e.target.value)}
-                    placeholder="Type or scan barcode / SKU"
-                    className="h-12 pl-9 sm:h-11"
+                    onChange={(e) => updateManualCode(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape" && manualCode) {
+                        e.preventDefault();
+                        updateManualCode("");
+                      }
+                    }}
+                    placeholder="Scan barcode, or search by name / SKU"
+                    className="h-12 pl-9 pr-9 sm:h-11"
                     inputMode="text"
                     autoComplete="off"
                     autoCorrect="off"
-                    autoCapitalize="characters"
                     spellCheck={false}
                     disabled={!branchId || Boolean(pendingDraft)}
+                    role="combobox"
+                    aria-expanded={suggestions.length > 0}
+                    aria-controls="receive-search-results"
                   />
+                  {searching ? (
+                    <Loader2 className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+                  ) : null}
+                  {manualCode.trim().length >= 2 && (suggestions.length > 0 || !searching) ? (
+                    <div
+                      id="receive-search-results"
+                      role="listbox"
+                      className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border bg-popover p-1 shadow-lg"
+                    >
+                      {suggestions.length === 0 ? (
+                        <p className="px-3 py-2.5 text-sm text-muted-foreground">
+                          No items match. Press Enter to look up as a barcode.
+                        </p>
+                      ) : (
+                        suggestions.map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            role="option"
+                            aria-selected={false}
+                            onClick={() => pickSuggestion(s)}
+                            className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-muted focus:bg-muted focus:outline-none"
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate text-sm font-medium">{s.name}</span>
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {s.sku} · {s.category}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-right text-xs text-muted-foreground">
+                              {s.currentStock} {unitLabel(s.unit)}
+                              <span className="block">in stock</span>
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  ) : null}
                 </div>
                 <Button
                   type="submit"
@@ -561,7 +670,7 @@ export function ReceiveStockContent({ branches, suppliers, categories, defaultBr
               </form>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              USB and Bluetooth barcode scanners work here too — just scan.
+              Type a product name to search, or scan — USB and Bluetooth barcode scanners work here too.
             </p>
           </div>
 

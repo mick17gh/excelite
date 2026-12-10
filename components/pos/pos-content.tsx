@@ -1237,7 +1237,7 @@ export function PosContent({
           posPanelClass,
           "flex-col md:static md:z-auto md:flex md:w-[380px] md:shrink-0 md:rounded-2xl md:border",
           mobileCartOpen
-            ? "fixed inset-0 z-[60] flex rounded-none border-0 animate-in slide-in-from-bottom duration-200 md:animate-none"
+            ? "fixed inset-0 z-50 flex rounded-none border-0 animate-in slide-in-from-bottom duration-200 md:animate-none"
             : "hidden",
         )}
       >

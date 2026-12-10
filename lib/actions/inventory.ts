@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import { UnitType, StockMovementType, TransferStatus } from "@/lib/generated/prisma/client";
+import { UnitType, StockMovementType, TransferStatus, type Prisma } from "@/lib/generated/prisma/client";
 import { logTransfer } from "@/lib/services/audit";
 import { requirePermission, type PermissionContext } from "@/lib/permissions/require";
 import { ROLE_PERMISSIONS } from "@/lib/auth";
@@ -217,6 +217,40 @@ export type ScannedInventoryItem = {
   isActive: boolean;
 };
 
+const scannedInventorySelect = {
+  id: true,
+  name: true,
+  sku: true,
+  unit: true,
+  currentStock: true,
+  minStock: true,
+  maxStock: true,
+  reorderPoint: true,
+  unitCost: true,
+  lastRestockDate: true,
+  isActive: true,
+  category: { select: { name: true } },
+} satisfies Prisma.InventoryItemSelect;
+
+function toScannedInventoryItem(
+  item: Prisma.InventoryItemGetPayload<{ select: typeof scannedInventorySelect }>,
+): ScannedInventoryItem {
+  return {
+    id: item.id,
+    name: item.name,
+    sku: item.sku,
+    unit: item.unit,
+    category: item.category.name,
+    currentStock: Number(item.currentStock),
+    minStock: Number(item.minStock),
+    maxStock: Number(item.maxStock),
+    reorderPoint: Number(item.reorderPoint),
+    unitCost: Number(item.unitCost),
+    lastRestockDate: item.lastRestockDate ? item.lastRestockDate.toISOString() : null,
+    isActive: item.isActive,
+  };
+}
+
 async function assertBranchReceiveAccess(
   ctx: PermissionContext,
   branchId: string,
@@ -266,44 +300,54 @@ export async function lookupInventoryByBarcode(
         deletedAt: null,
         sku: { equals: code, mode: "insensitive" },
       },
-      select: {
-        id: true,
-        name: true,
-        sku: true,
-        unit: true,
-        currentStock: true,
-        minStock: true,
-        maxStock: true,
-        reorderPoint: true,
-        unitCost: true,
-        lastRestockDate: true,
-        isActive: true,
-        category: { select: { name: true } },
-      },
+      select: scannedInventorySelect,
     });
 
     if (!item) return { success: true, data: null };
 
-    return {
-      success: true,
-      data: {
-        id: item.id,
-        name: item.name,
-        sku: item.sku,
-        unit: item.unit,
-        category: item.category.name,
-        currentStock: Number(item.currentStock),
-        minStock: Number(item.minStock),
-        maxStock: Number(item.maxStock),
-        reorderPoint: Number(item.reorderPoint),
-        unitCost: Number(item.unitCost),
-        lastRestockDate: item.lastRestockDate ? item.lastRestockDate.toISOString() : null,
-        isActive: item.isActive,
-      },
-    };
+    return { success: true, data: toScannedInventoryItem(item) };
   } catch (error) {
     console.error("[lookupInventoryByBarcode] Error:", error);
     return { success: false, error: "Failed to look up barcode" };
+  }
+}
+
+/** Search branch inventory by name or SKU for the receive-stock picker. */
+export async function searchInventoryForReceive(
+  branchId: string,
+  rawQuery: string,
+): Promise<
+  | { success: true; data: ScannedInventoryItem[] }
+  | { success: false; error: string }
+> {
+  try {
+    const auth = await requirePermission("inventory:view");
+    if (!auth.ok) return { success: false, error: auth.error };
+
+    const query = rawQuery.trim().slice(0, 100);
+    if (!branchId || query.length < 2) return { success: true, data: [] };
+
+    const accessError = await assertBranchReceiveAccess(auth.ctx, branchId);
+    if (accessError) return { success: false, error: accessError };
+
+    const items = await db.inventoryItem.findMany({
+      where: {
+        branchId,
+        deletedAt: null,
+        OR: [
+          { name: { contains: query, mode: "insensitive" } },
+          { sku: { contains: query, mode: "insensitive" } },
+        ],
+      },
+      select: scannedInventorySelect,
+      orderBy: { name: "asc" },
+      take: 8,
+    });
+
+    return { success: true, data: items.map(toScannedInventoryItem) };
+  } catch (error) {
+    console.error("[searchInventoryForReceive] Error:", error);
+    return { success: false, error: "Failed to search inventory" };
   }
 }
 
