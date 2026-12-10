@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -571,9 +571,24 @@ interface AddItemFormProps {
   onOpenChange: (open: boolean) => void;
   branches: Branch[];
   categories: InventoryCategoryOption[];
+  /** Prefill SKU (e.g. a scanned barcode). */
+  initialSku?: string;
+  initialBranchId?: string;
+  /** Hide the initial stock field (stock comes from the receipt instead). */
+  hideInitialStock?: boolean;
+  onCreated?: (item: { id: string; sku: string; branchId: string }) => void;
 }
 
-export function AddInventoryItemForm({ open, onOpenChange, branches, categories }: AddItemFormProps) {
+export function AddInventoryItemForm({
+  open,
+  onOpenChange,
+  branches,
+  categories,
+  initialSku,
+  initialBranchId,
+  hideInitialStock,
+  onCreated,
+}: AddItemFormProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     name: "",
@@ -587,6 +602,16 @@ export function AddInventoryItemForm({ open, onOpenChange, branches, categories 
     reorderPoint: "",
     branchId: "",
   });
+
+  useEffect(() => {
+    if (!open) return;
+    if (initialSku === undefined && initialBranchId === undefined) return;
+    setFormData((prev) => ({
+      ...prev,
+      sku: initialSku ?? prev.sku,
+      branchId: initialBranchId ?? prev.branchId,
+    }));
+  }, [open, initialSku, initialBranchId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -608,6 +633,9 @@ export function AddInventoryItemForm({ open, onOpenChange, branches, categories 
 
       if (result.success) {
         toast.success("Inventory item added successfully");
+        if (result.data) {
+          onCreated?.({ id: result.data.id, sku: result.data.sku, branchId: result.data.branchId });
+        }
         onOpenChange(false);
         setFormData({
           name: "",
@@ -715,18 +743,20 @@ export function AddInventoryItemForm({ open, onOpenChange, branches, categories 
               </div>
             </div>
 
-            <div className="grid grid-cols-4 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="currentStock">Initial Stock</Label>
-                <Input
-                  id="currentStock"
-                  type="number"
-                  step="0.01"
-                  placeholder="0"
-                  value={formData.currentStock}
-                  onChange={(e) => setFormData({ ...formData, currentStock: e.target.value })}
-                />
-              </div>
+            <div className={cn("grid gap-4", hideInitialStock ? "grid-cols-3" : "grid-cols-4")}>
+              {hideInitialStock ? null : (
+                <div className="grid gap-2">
+                  <Label htmlFor="currentStock">Initial Stock</Label>
+                  <Input
+                    id="currentStock"
+                    type="number"
+                    step="0.01"
+                    placeholder="0"
+                    value={formData.currentStock}
+                    onChange={(e) => setFormData({ ...formData, currentStock: e.target.value })}
+                  />
+                </div>
+              )}
               <div className="grid gap-2">
                 <Label htmlFor="minStock">Min Stock</Label>
                 <Input

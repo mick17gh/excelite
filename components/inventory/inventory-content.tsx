@@ -6,6 +6,7 @@ import { CardContent } from "@/components/ui/card";
 import { KPICard } from "@/components/dashboard/kpi-card";
 import { ContentCard } from "@/components/dashboard/content-card";
 import {
+  dashboardPrimaryButtonClass,
   dashboardTabListClass,
   dashboardToolbarClass,
   stockStatusBadgeClass,
@@ -47,7 +48,9 @@ import {
   CheckCircle2,
   XCircle,
   ClipboardCheck,
+  ScanBarcode,
 } from "lucide-react";
+import Link from "next/link";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -228,6 +231,7 @@ export function InventoryContent({
   const { canViewAllBranches, userBranchId, userRole, isLoading: authLoading } = useBranchRestrictions();
   const { hasPermission } = usePermissions();
   const canReconcile = hasPermission("inventory:reconcile");
+  const canReceiveStock = hasPermission("inventory:edit");
   const canReceiveWarehouseTransfer = hasPermission("inventory:transfer");
 
   const canReceiveTransferForBranch = (toBranchId: string) =>
@@ -580,6 +584,14 @@ export function InventoryContent({
           </TabsList>
 
           <div className="flex flex-wrap gap-2">
+            {canReceiveStock ? (
+              <Button asChild className={cn(dashboardPrimaryButtonClass, "gap-1.5")}>
+                <Link href="/dashboard/inventory/receive">
+                  <ScanBarcode className="h-4 w-4" />
+                  Receive stock
+                </Link>
+              </Button>
+            ) : null}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" className="h-10 rounded-xl">

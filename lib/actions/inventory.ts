@@ -4,7 +4,13 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { UnitType, StockMovementType, TransferStatus } from "@/lib/generated/prisma/client";
 import { logTransfer } from "@/lib/services/audit";
-import { requirePermission } from "@/lib/permissions/require";
+import { requirePermission, type PermissionContext } from "@/lib/permissions/require";
+import { ROLE_PERMISSIONS } from "@/lib/auth";
+import {
+  mergeReceiveLines,
+  normalizeScannedCode,
+  type ReceiveStockLineInput,
+} from "@/lib/inventory/receive-stock";
 
 export interface CreateInventoryItemInput {
   name: string;
@@ -193,6 +199,220 @@ export async function getInventoryItems(
       data: [],
       pagination: { page: 1, pageSize: 10, totalItems: 0, totalPages: 0 },
     };
+  }
+}
+
+export type ScannedInventoryItem = {
+  id: string;
+  name: string;
+  sku: string;
+  unit: UnitType;
+  category: string;
+  currentStock: number;
+  minStock: number;
+  maxStock: number;
+  reorderPoint: number;
+  unitCost: number;
+  lastRestockDate: string | null;
+  isActive: boolean;
+};
+
+async function assertBranchReceiveAccess(
+  ctx: PermissionContext,
+  branchId: string,
+): Promise<string | null> {
+  const [branch, user] = await Promise.all([
+    db.branch.findUnique({
+      where: { id: branchId },
+      select: { id: true, organizationId: true },
+    }),
+    db.user.findUnique({
+      where: { id: ctx.user.id },
+      select: { branchId: true },
+    }),
+  ]);
+  if (!branch) return "Branch not found";
+  if (branch.organizationId && branch.organizationId !== ctx.organizationId) {
+    return "Branch not found";
+  }
+  const roleRules = ROLE_PERMISSIONS[ctx.user.role as keyof typeof ROLE_PERMISSIONS];
+  if (!roleRules?.canViewAllBranches && user?.branchId !== branchId) {
+    return "You can only receive stock for your own branch";
+  }
+  return null;
+}
+
+/** Find a branch inventory item by its barcode (stored in SKU). */
+export async function lookupInventoryByBarcode(
+  branchId: string,
+  rawCode: string,
+): Promise<
+  | { success: true; data: ScannedInventoryItem | null }
+  | { success: false; error: string }
+> {
+  try {
+    const auth = await requirePermission("inventory:view");
+    if (!auth.ok) return { success: false, error: auth.error };
+
+    const code = normalizeScannedCode(rawCode);
+    if (!branchId || !code) return { success: true, data: null };
+
+    const accessError = await assertBranchReceiveAccess(auth.ctx, branchId);
+    if (accessError) return { success: false, error: accessError };
+
+    const item = await db.inventoryItem.findFirst({
+      where: {
+        branchId,
+        deletedAt: null,
+        sku: { equals: code, mode: "insensitive" },
+      },
+      select: {
+        id: true,
+        name: true,
+        sku: true,
+        unit: true,
+        currentStock: true,
+        minStock: true,
+        maxStock: true,
+        reorderPoint: true,
+        unitCost: true,
+        lastRestockDate: true,
+        isActive: true,
+        category: { select: { name: true } },
+      },
+    });
+
+    if (!item) return { success: true, data: null };
+
+    return {
+      success: true,
+      data: {
+        id: item.id,
+        name: item.name,
+        sku: item.sku,
+        unit: item.unit,
+        category: item.category.name,
+        currentStock: Number(item.currentStock),
+        minStock: Number(item.minStock),
+        maxStock: Number(item.maxStock),
+        reorderPoint: Number(item.reorderPoint),
+        unitCost: Number(item.unitCost),
+        lastRestockDate: item.lastRestockDate ? item.lastRestockDate.toISOString() : null,
+        isActive: item.isActive,
+      },
+    };
+  } catch (error) {
+    console.error("[lookupInventoryByBarcode] Error:", error);
+    return { success: false, error: "Failed to look up barcode" };
+  }
+}
+
+export interface ReceiveStockInput {
+  branchId: string;
+  supplierId?: string | null;
+  invoiceNumber?: string | null;
+  deliveryDate?: string | Date | null;
+  notes?: string | null;
+  lines: ReceiveStockLineInput[];
+}
+
+/** Record a delivery: one InboundStock row per item and increment branch stock atomically. */
+export async function receiveStock(input: ReceiveStockInput): Promise<
+  | {
+      success: true;
+      data: { lines: number; totalUnits: number; totalCost: number };
+    }
+  | { success: false; error: string }
+> {
+  try {
+    const auth = await requirePermission("inventory:edit");
+    if (!auth.ok) return { success: false, error: auth.error };
+
+    if (!input.branchId) return { success: false, error: "Select a branch" };
+    const accessError = await assertBranchReceiveAccess(auth.ctx, input.branchId);
+    if (accessError) return { success: false, error: accessError };
+
+    const merged = mergeReceiveLines(input.lines);
+    if (!merged.ok) return { success: false, error: merged.error };
+
+    const supplierId = input.supplierId?.trim() || null;
+    if (supplierId) {
+      const supplier = await db.supplier.findFirst({
+        where: { id: supplierId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!supplier) return { success: false, error: "Supplier not found" };
+    }
+
+    const itemIds = merged.lines.map((l) => l.itemId);
+    const items = await db.inventoryItem.findMany({
+      where: { id: { in: itemIds }, branchId: input.branchId, deletedAt: null },
+      select: { id: true, unitCost: true },
+    });
+    if (items.length !== itemIds.length) {
+      return { success: false, error: "Some items don't belong to this branch or were removed" };
+    }
+    const itemCost = new Map(items.map((i) => [i.id, Number(i.unitCost)]));
+
+    const deliveryDate = input.deliveryDate ? new Date(input.deliveryDate) : new Date();
+    if (Number.isNaN(deliveryDate.getTime())) {
+      return { success: false, error: "Invalid delivery date" };
+    }
+    const now = new Date();
+    const invoiceNumber = input.invoiceNumber?.trim() || null;
+    const notes = input.notes?.trim() || null;
+
+    let totalUnits = 0;
+    let totalCost = 0;
+
+    await db.$transaction(async (tx) => {
+      for (const line of merged.lines) {
+        const previousCost = itemCost.get(line.itemId) ?? 0;
+        const unitCost = line.unitCost ?? previousCost;
+        const lineTotal = Math.round(line.quantity * unitCost * 100) / 100;
+        totalUnits += line.quantity;
+        totalCost += lineTotal;
+
+        await tx.inboundStock.create({
+          data: {
+            branchId: input.branchId,
+            itemId: line.itemId,
+            supplierId,
+            quantity: line.quantity,
+            unitCost,
+            totalCost: lineTotal,
+            invoiceNumber,
+            deliveryDate,
+            receivedBy: auth.ctx.user.id,
+            notes,
+          },
+        });
+
+        await tx.inventoryItem.update({
+          where: { id: line.itemId },
+          data: {
+            currentStock: { increment: line.quantity },
+            lastRestockDate: now,
+            ...(line.unitCost !== null && line.unitCost !== previousCost
+              ? { unitCost: line.unitCost }
+              : {}),
+          },
+        });
+      }
+    }, { timeout: 30_000 });
+
+    revalidatePath("/dashboard/inventory");
+    return {
+      success: true,
+      data: {
+        lines: merged.lines.length,
+        totalUnits: Math.round(totalUnits * 1000) / 1000,
+        totalCost: Math.round(totalCost * 100) / 100,
+      },
+    };
+  } catch (error) {
+    console.error("[receiveStock] Error:", error);
+    return { success: false, error: "Failed to save receipt" };
   }
 }
 
