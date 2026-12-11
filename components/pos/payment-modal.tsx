@@ -47,6 +47,9 @@ interface PaymentModalProps {
   taxInclusive?: boolean;
   taxEnabled?: boolean;
   lineTotal?: number;
+  /** Automatic discount already deducted from `total`. */
+  discount?: number;
+  discountLabel?: string;
   onComplete: (paymentData: PaymentData) => void;
   isProcessing?: boolean;
   customers?: CustomerPickerOption[];
@@ -85,6 +88,8 @@ export function PaymentModal({
   taxInclusive = false,
   taxEnabled = true,
   lineTotal,
+  discount = 0,
+  discountLabel = "Discount",
   onComplete,
   isProcessing = false,
   customers = [],
@@ -207,6 +212,13 @@ export function PaymentModal({
   const displayTax = tax ?? 0;
   const displaySubtotal = subtotal ?? (lineTotal != null ? lineTotal - (taxInclusive ? displayTax : 0) : total - displayTax);
   const merchandiseTotal = lineTotal ?? (taxInclusive ? totalProp : totalProp);
+  const discountRow =
+    discount > 0 ? (
+      <div className="flex justify-between text-sm">
+        <span className="text-muted-foreground">{discountLabel}</span>
+        <span className="text-red-500">-{formatCurrency(discount)}</span>
+      </div>
+    ) : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -262,6 +274,7 @@ export function PaymentModal({
                     <span className="text-muted-foreground">Items total</span>
                     <span>{formatCurrency(merchandiseTotal)}</span>
                   </div>
+                  {discountRow}
                   {displayTax > 0 && (
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">
@@ -277,6 +290,7 @@ export function PaymentModal({
                     <span className="text-muted-foreground">Subtotal</span>
                     <span>{formatCurrency(displaySubtotal)}</span>
                   </div>
+                  {discountRow}
                   {taxEnabled && displayTax > 0 && (
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">

@@ -68,6 +68,14 @@ async function OrdersPageData() {
     showTaxOnReceipt?: boolean;
     taxNumber?: string | null;
     showTaxNumberOnReceipt?: boolean;
+    autoDiscountEnabled?: boolean;
+    autoDiscountMode?: string;
+    autoDiscountValue?: number;
+    autoDiscountName?: string;
+    storefrontDiscountEnabled?: boolean;
+    storefrontDiscountMode?: string;
+    storefrontDiscountValue?: number;
+    storefrontDiscountName?: string;
   }) => ({
     id: b.id,
     name: b.name,
@@ -79,6 +87,14 @@ async function OrdersPageData() {
     showTaxOnReceipt: b.showTaxOnReceipt ?? true,
     taxNumber: b.taxNumber ?? null,
     showTaxNumberOnReceipt: b.showTaxNumberOnReceipt ?? false,
+    autoDiscountEnabled: b.autoDiscountEnabled ?? false,
+    autoDiscountMode: b.autoDiscountMode ?? "PERCENT",
+    autoDiscountValue: Number(b.autoDiscountValue ?? 0),
+    autoDiscountName: b.autoDiscountName ?? "Discount",
+    storefrontDiscountEnabled: b.storefrontDiscountEnabled ?? false,
+    storefrontDiscountMode: b.storefrontDiscountMode ?? "PERCENT",
+    storefrontDiscountValue: Number(b.storefrontDiscountValue ?? 0),
+    storefrontDiscountName: b.storefrontDiscountName ?? "Online discount",
   }));
   return (
     <OrdersContent

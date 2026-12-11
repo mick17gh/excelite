@@ -172,8 +172,8 @@ export function AddUserForm({ open, onOpenChange, branches, warehouses }: AddUse
             Create a new user account with role-based access
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit}>
-          <div className={cn("grid gap-4 m-6", dashboardSectionCardClass)}>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className={cn("grid min-h-0 flex-1 gap-4 overflow-y-auto m-6", dashboardSectionCardClass)}>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label htmlFor="name">Full Name</Label>
@@ -326,7 +326,7 @@ export function AddUserForm({ open, onOpenChange, branches, warehouses }: AddUse
               />
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="shrink-0 border-t px-6 py-4">
             <Button type="button" variant="outline" className="rounded-xl" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
@@ -469,8 +469,8 @@ export function EditUserForm({ open, onOpenChange, user, branches, warehouses }:
             Update user details for {user.name}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit}>
-          <div className={cn("grid gap-4 m-6", dashboardSectionCardClass)}>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className={cn("grid min-h-0 flex-1 gap-4 overflow-y-auto m-6", dashboardSectionCardClass)}>
             <div className="grid gap-2">
               <Label htmlFor="name">Full Name</Label>
               <Input
@@ -608,7 +608,7 @@ export function EditUserForm({ open, onOpenChange, user, branches, warehouses }:
               />
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="shrink-0 border-t px-6 py-4">
             <Button type="button" variant="outline" className="rounded-xl" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
@@ -686,8 +686,8 @@ export function ResetPasswordDialog({ open, onOpenChange, user }: ResetPasswordD
             Set a new password for {user.name}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit}>
-          <div className={cn("grid gap-4 m-6", dashboardSectionCardClass)}>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className={cn("grid min-h-0 flex-1 gap-4 overflow-y-auto m-6", dashboardSectionCardClass)}>
             <div className="grid gap-2">
               <Label htmlFor="new-password">New Password</Label>
               <Input
@@ -717,7 +717,7 @@ export function ResetPasswordDialog({ open, onOpenChange, user }: ResetPasswordD
               />
             </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="shrink-0 border-t px-6 py-4">
             <Button type="button" variant="outline" className="rounded-xl" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>

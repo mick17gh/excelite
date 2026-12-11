@@ -2,6 +2,14 @@
 
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
+import { assertBranchInOrg, requirePermission } from "@/lib/permissions/require";
+import {
+  DEFAULT_AUTO_DISCOUNT_NAME,
+  DEFAULT_STOREFRONT_DISCOUNT_NAME,
+  normalizeDiscountMode,
+  validateDiscountValue,
+  type DiscountMode,
+} from "@/lib/services/auto-discount";
 
 export interface TaxConfigInput {
   branchId: string;
@@ -20,6 +28,14 @@ export type BranchTaxSettings = {
   showTaxOnReceipt: boolean;
   taxNumber: string | null;
   showTaxNumberOnReceipt: boolean;
+  autoDiscountEnabled: boolean;
+  autoDiscountMode: DiscountMode;
+  autoDiscountValue: number;
+  autoDiscountName: string;
+  storefrontDiscountEnabled: boolean;
+  storefrontDiscountMode: DiscountMode;
+  storefrontDiscountValue: number;
+  storefrontDiscountName: string;
 };
 
 const DEFAULT_TAX_SETTINGS: BranchTaxSettings = {
@@ -30,7 +46,33 @@ const DEFAULT_TAX_SETTINGS: BranchTaxSettings = {
   showTaxOnReceipt: true,
   taxNumber: null,
   showTaxNumberOnReceipt: false,
+  autoDiscountEnabled: false,
+  autoDiscountMode: "PERCENT",
+  autoDiscountValue: 0,
+  autoDiscountName: DEFAULT_AUTO_DISCOUNT_NAME,
+  storefrontDiscountEnabled: false,
+  storefrontDiscountMode: "PERCENT",
+  storefrontDiscountValue: 0,
+  storefrontDiscountName: DEFAULT_STOREFRONT_DISCOUNT_NAME,
 };
+
+const branchTaxSettingsSelect = {
+  taxRate: true,
+  taxName: true,
+  taxEnabled: true,
+  taxInclusive: true,
+  showTaxOnReceipt: true,
+  taxNumber: true,
+  showTaxNumberOnReceipt: true,
+  autoDiscountEnabled: true,
+  autoDiscountMode: true,
+  autoDiscountValue: true,
+  autoDiscountName: true,
+  storefrontDiscountEnabled: true,
+  storefrontDiscountMode: true,
+  storefrontDiscountValue: true,
+  storefrontDiscountName: true,
+} as const;
 
 export async function getTaxConfigs(branchId?: string) {
   try {
@@ -155,15 +197,7 @@ export async function getBranchTaxRate(branchId: string): Promise<BranchTaxSetti
   try {
     const branch = await db.branch.findUnique({
       where: { id: branchId },
-      select: {
-        taxRate: true,
-        taxName: true,
-        taxEnabled: true,
-        taxInclusive: true,
-        showTaxOnReceipt: true,
-        taxNumber: true,
-        showTaxNumberOnReceipt: true,
-      },
+      select: branchTaxSettingsSelect,
     });
 
     if (!branch) {
@@ -178,6 +212,14 @@ export async function getBranchTaxRate(branchId: string): Promise<BranchTaxSetti
       showTaxOnReceipt: branch.showTaxOnReceipt,
       taxNumber: branch.taxNumber,
       showTaxNumberOnReceipt: branch.showTaxNumberOnReceipt,
+      autoDiscountEnabled: branch.autoDiscountEnabled,
+      autoDiscountMode: normalizeDiscountMode(branch.autoDiscountMode),
+      autoDiscountValue: Number(branch.autoDiscountValue),
+      autoDiscountName: branch.autoDiscountName,
+      storefrontDiscountEnabled: branch.storefrontDiscountEnabled,
+      storefrontDiscountMode: normalizeDiscountMode(branch.storefrontDiscountMode),
+      storefrontDiscountValue: Number(branch.storefrontDiscountValue),
+      storefrontDiscountName: branch.storefrontDiscountName,
     };
   } catch (error) {
     console.error("[getBranchTaxRate] Error:", error);
@@ -195,9 +237,58 @@ export async function updateBranchTaxSettings(
     showTaxOnReceipt?: boolean;
     taxNumber?: string | null;
     showTaxNumberOnReceipt?: boolean;
+    autoDiscountEnabled?: boolean;
+    autoDiscountMode?: string;
+    autoDiscountValue?: number;
+    autoDiscountName?: string;
+    storefrontDiscountEnabled?: boolean;
+    storefrontDiscountMode?: string;
+    storefrontDiscountValue?: number;
+    storefrontDiscountName?: string;
   },
 ) {
   try {
+    const allowed = await requirePermission("settings:edit");
+    if (!allowed.ok) {
+      return { success: false, error: allowed.error };
+    }
+    const branchError = await assertBranchInOrg(allowed.ctx, branchId);
+    if (branchError) {
+      return { success: false, error: branchError };
+    }
+
+    const current = await db.branch.findUnique({
+      where: { id: branchId },
+      select: {
+        autoDiscountMode: true,
+        autoDiscountValue: true,
+        storefrontDiscountMode: true,
+        storefrontDiscountValue: true,
+      },
+    });
+    if (!current) {
+      return { success: false, error: "Branch not found" };
+    }
+
+    const autoMode = normalizeDiscountMode(settings.autoDiscountMode ?? current.autoDiscountMode);
+    const autoValue = validateDiscountValue(
+      autoMode,
+      settings.autoDiscountValue ?? Number(current.autoDiscountValue),
+    );
+    if (!autoValue.ok) {
+      return { success: false, error: `Automatic discount: ${autoValue.error}` };
+    }
+    const storefrontMode = normalizeDiscountMode(
+      settings.storefrontDiscountMode ?? current.storefrontDiscountMode,
+    );
+    const storefrontValue = validateDiscountValue(
+      storefrontMode,
+      settings.storefrontDiscountValue ?? Number(current.storefrontDiscountValue),
+    );
+    if (!storefrontValue.ok) {
+      return { success: false, error: `Online store discount: ${storefrontValue.error}` };
+    }
+
     const normalizedTaxNumber =
       settings.taxNumber !== undefined
         ? settings.taxNumber?.trim() || null
@@ -221,7 +312,25 @@ export async function updateBranchTaxSettings(
               ? false
               : settings.showTaxNumberOnReceipt,
         }),
+        ...(settings.autoDiscountEnabled !== undefined && {
+          autoDiscountEnabled: settings.autoDiscountEnabled,
+        }),
+        autoDiscountMode: autoMode,
+        autoDiscountValue: autoValue.value,
+        ...(settings.autoDiscountName !== undefined && {
+          autoDiscountName: settings.autoDiscountName.trim() || DEFAULT_AUTO_DISCOUNT_NAME,
+        }),
+        ...(settings.storefrontDiscountEnabled !== undefined && {
+          storefrontDiscountEnabled: settings.storefrontDiscountEnabled,
+        }),
+        storefrontDiscountMode: storefrontMode,
+        storefrontDiscountValue: storefrontValue.value,
+        ...(settings.storefrontDiscountName !== undefined && {
+          storefrontDiscountName:
+            settings.storefrontDiscountName.trim() || DEFAULT_STOREFRONT_DISCOUNT_NAME,
+        }),
       },
+      select: branchTaxSettingsSelect,
     });
 
     revalidatePath("/dashboard/branches");
@@ -238,6 +347,14 @@ export async function updateBranchTaxSettings(
         showTaxOnReceipt: branch.showTaxOnReceipt,
         taxNumber: branch.taxNumber,
         showTaxNumberOnReceipt: branch.showTaxNumberOnReceipt,
+        autoDiscountEnabled: branch.autoDiscountEnabled,
+        autoDiscountMode: normalizeDiscountMode(branch.autoDiscountMode),
+        autoDiscountValue: Number(branch.autoDiscountValue),
+        autoDiscountName: branch.autoDiscountName,
+        storefrontDiscountEnabled: branch.storefrontDiscountEnabled,
+        storefrontDiscountMode: normalizeDiscountMode(branch.storefrontDiscountMode),
+        storefrontDiscountValue: Number(branch.storefrontDiscountValue),
+        storefrontDiscountName: branch.storefrontDiscountName,
       },
     };
   } catch (error) {

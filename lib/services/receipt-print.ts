@@ -1,6 +1,8 @@
 import { format } from "date-fns";
 import {
+  receiptDiscountLines,
   receiptLineAmount,
+  receiptSubtotalBeforeDiscount,
   receiptTaxLabel,
   receiptTaxNumberLine,
   shouldShowInclusiveFootnote,
@@ -41,6 +43,14 @@ export function receiptLineLabel(item: PrintableReceiptItem): string {
   return `${qty}x ${base}${suffix}`;
 }
 
+function escapeReceiptHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function branchTitle(order: PrintableReceiptOrder): string {
   return order.branch?.name || order.branchName || "Restaurant";
 }
@@ -60,14 +70,14 @@ function receiptTotalsHtml(
     parts.push(`
     <div class="item">
       <span>Subtotal:</span>
-      <span>${formatCurrency(Number(order.subtotal))}</span>
+      <span>${formatCurrency(receiptSubtotalBeforeDiscount(order))}</span>
     </div>`);
   }
-  if (Number(order.discount) > 0) {
+  for (const line of receiptDiscountLines(order)) {
     parts.push(`
     <div class="item">
-      <span>Discount:</span>
-      <span>-${formatCurrency(Number(order.discount))}</span>
+      <span>${escapeReceiptHtml(line.label)}:</span>
+      <span>-${formatCurrency(line.amount)}</span>
     </div>`);
   }
   if (Number(order.tax) > 0 && showBreakdown) {

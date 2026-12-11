@@ -44,6 +44,10 @@ export interface UiOrder {
   subtotal: number;
   tax: number;
   discount: number;
+  autoDiscountAmount?: number;
+  autoDiscountLabel?: string | null;
+  manualDiscountAmount?: number;
+  manualDiscountReason?: string | null;
   deliveryFee: number;
   total: number;
   paymentMethod: string | null;
@@ -134,6 +138,10 @@ export function mapOrderDetailToUiOrder(detail: OrderDetail): UiOrder {
     subtotal: detail.subtotal,
     tax: detail.tax,
     discount: detail.discount,
+    autoDiscountAmount: detail.autoDiscountAmount,
+    autoDiscountLabel: detail.autoDiscountLabel,
+    manualDiscountAmount: detail.manualDiscountAmount,
+    manualDiscountReason: detail.manualDiscountReason,
     deliveryFee: detail.deliveryFee,
     total: detail.total,
     paymentMethod: detail.paymentMethod,

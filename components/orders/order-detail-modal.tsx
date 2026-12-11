@@ -19,6 +19,8 @@ import { toast } from "sonner";
 import { sendOrderToKitchen } from "@/lib/actions/orders";
 import { useState } from "react";
 import {
+  receiptDiscountLines,
+  receiptSubtotalBeforeDiscount,
   receiptTaxLabel,
   shouldShowInclusiveFootnote,
   shouldShowTaxBreakdown,
@@ -77,6 +79,10 @@ interface Order {
   subtotal: number;
   tax: number;
   discount: number;
+  autoDiscountAmount?: number;
+  autoDiscountLabel?: string | null;
+  manualDiscountAmount?: number;
+  manualDiscountReason?: string | null;
   deliveryFee: number;
   total: number;
   paymentMethod: string | null;
@@ -171,6 +177,11 @@ export function OrderDetailModal({ order, open, onOpenChange, onRefresh }: Order
     taxRate: order.taxRate,
     tax: order.tax,
     subtotal: order.subtotal,
+    discount: order.discount,
+    autoDiscountAmount: order.autoDiscountAmount,
+    autoDiscountLabel: order.autoDiscountLabel,
+    manualDiscountAmount: order.manualDiscountAmount,
+    manualDiscountReason: order.manualDiscountReason,
   };
   const showTaxBreakdown = shouldShowTaxBreakdown(receiptDisplay);
   const [isSendingToKitchen, setIsSendingToKitchen] = useState(false);
@@ -288,21 +299,21 @@ export function OrderDetailModal({ order, open, onOpenChange, onRefresh }: Order
             {showTaxBreakdown ? (
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Subtotal</span>
-                <span>{formatCurrency(order.subtotal)}</span>
+                <span>{formatCurrency(receiptSubtotalBeforeDiscount(receiptDisplay))}</span>
               </div>
             ) : null}
+            {receiptDiscountLines(receiptDisplay).map((line) => (
+              <div key={line.label} className="flex justify-between text-sm mt-1">
+                <span className="text-muted-foreground">{line.label}</span>
+                <span className="text-red-500">-{formatCurrency(line.amount)}</span>
+              </div>
+            ))}
             {showTaxBreakdown && order.tax > 0 ? (
               <div className="flex justify-between text-sm mt-1">
                 <span className="text-muted-foreground">{receiptTaxLabel(receiptDisplay)}</span>
                 <span>{formatCurrency(order.tax)}</span>
               </div>
             ) : null}
-            {order.discount > 0 && (
-              <div className="flex justify-between text-sm mt-1">
-                <span className="text-muted-foreground">Discount</span>
-                <span className="text-red-500">-{formatCurrency(order.discount)}</span>
-              </div>
-            )}
             {order.deliveryFee > 0 && (
               <div className="flex justify-between text-sm mt-1">
                 <span className="text-muted-foreground">Delivery fee</span>
@@ -409,6 +420,10 @@ export function OrderDetailModal({ order, open, onOpenChange, onRefresh }: Order
                 showTaxNumberOnReceipt={order.showTaxNumberOnReceipt}
                 taxName={order.taxName}
                 taxRate={order.taxRate}
+                autoDiscountAmount={order.autoDiscountAmount}
+                autoDiscountLabel={order.autoDiscountLabel}
+                manualDiscountAmount={order.manualDiscountAmount}
+                manualDiscountReason={order.manualDiscountReason}
               />
             </TabsContent>
           </Tabs>

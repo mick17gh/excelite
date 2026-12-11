@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { generateReceipt } from "@/lib/actions/receipts";
 import { useCurrency } from "@/contexts/currency-context";
 import {
+  receiptDiscountLines,
+  receiptSubtotalBeforeDiscount,
   receiptTaxLabel,
   receiptTaxNumberLine,
   shouldShowInclusiveFootnote,
@@ -54,6 +56,10 @@ interface ReceiptPanelProps {
   showTaxNumberOnReceipt?: boolean;
   taxName?: string;
   taxRate?: number;
+  autoDiscountAmount?: number;
+  autoDiscountLabel?: string | null;
+  manualDiscountAmount?: number;
+  manualDiscountReason?: string | null;
 }
 
 export function ReceiptPanel({
@@ -73,6 +79,10 @@ export function ReceiptPanel({
   showTaxNumberOnReceipt = false,
   taxName = "VAT",
   taxRate,
+  autoDiscountAmount,
+  autoDiscountLabel,
+  manualDiscountAmount,
+  manualDiscountReason,
 }: ReceiptPanelProps) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [currentReceipt, setCurrentReceipt] = useState<ReceiptData | null>(receipt);
@@ -92,6 +102,10 @@ export function ReceiptPanel({
     subtotal: currentReceipt?.subtotal,
     tax: currentReceipt?.tax,
     discount: currentReceipt?.discount,
+    autoDiscountAmount,
+    autoDiscountLabel,
+    manualDiscountAmount,
+    manualDiscountReason,
     deliveryFee: currentReceipt?.deliveryFee,
     total: currentReceipt?.total,
   };
@@ -217,21 +231,21 @@ export function ReceiptPanel({
             {showBreakdown ? (
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Subtotal</span>
-                <span>{formatCurrency(currentReceipt.subtotal)}</span>
+                <span>{formatCurrency(receiptSubtotalBeforeDiscount(displayOrder))}</span>
               </div>
             ) : null}
+            {receiptDiscountLines(displayOrder).map((line) => (
+              <div key={line.label} className="flex justify-between">
+                <span className="text-muted-foreground">{line.label}</span>
+                <span className="text-red-500">-{formatCurrency(line.amount)}</span>
+              </div>
+            ))}
             {showBreakdown && currentReceipt.tax > 0 ? (
               <div className="flex justify-between">
                 <span className="text-muted-foreground">{receiptTaxLabel(displayOrder)}</span>
                 <span>{formatCurrency(currentReceipt.tax)}</span>
               </div>
             ) : null}
-            {currentReceipt.discount > 0 && (
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Discount</span>
-                <span className="text-red-500">-{formatCurrency(currentReceipt.discount)}</span>
-              </div>
-            )}
             {currentReceipt.deliveryFee > 0 && (
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Delivery</span>

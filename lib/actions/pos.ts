@@ -14,6 +14,8 @@ import {
 import { filterOrderItemsForKitchenStation } from "@/lib/kitchen/category-routing";
 import { getKitchenEligibleOrderItems } from "@/lib/kitchen/ticket-items";
 import { computeOrderTaxAmounts } from "@/lib/services/tax-calculation";
+import { computeOrderDiscount } from "@/lib/services/auto-discount";
+import { requirePermission } from "@/lib/permissions/require";
 import { requireTableForDineInAtBranch } from "@/lib/features/table-management";
 import { markTableOrdering } from "@/lib/actions/tables";
 import { validateTableSessionForOrder } from "@/lib/features/table-session-validation";
@@ -36,6 +38,10 @@ function serializePosOrder(order: Record<string, any>) {
     subtotal: Number(order.subtotal),
     tax: Number(order.tax),
     discount: Number(order.discount),
+    autoDiscountAmount: Number(order.autoDiscountAmount ?? 0),
+    autoDiscountLabel: order.autoDiscountLabel ?? null,
+    manualDiscountAmount: Number(order.manualDiscountAmount ?? 0),
+    manualDiscountReason: order.manualDiscountReason ?? null,
     deliveryFee: Number(order.deliveryFee),
     total: Number(order.total),
     deliveryLat: order.deliveryLat ? Number(order.deliveryLat) : null,
@@ -68,6 +74,12 @@ function serializePosOrder(order: Record<string, any>) {
       showTaxNumberOnReceipt: order.branch.showTaxNumberOnReceipt ?? false,
       taxName: order.branch.taxName,
       taxEnabled: order.branch.taxEnabled ?? true,
+      autoDiscountValue:
+        order.branch.autoDiscountValue != null ? Number(order.branch.autoDiscountValue) : undefined,
+      storefrontDiscountValue:
+        order.branch.storefrontDiscountValue != null
+          ? Number(order.branch.storefrontDiscountValue)
+          : undefined,
       latitude: order.branch.latitude ? Number(order.branch.latitude) : null,
       longitude: order.branch.longitude ? Number(order.branch.longitude) : null,
     } : undefined,
@@ -130,7 +142,9 @@ export interface CreatePosOrderInput {
   paymentMethod?: string;
   customerName?: string;
   notes?: string;
+  /** Extra manual discount on top of the branch automatic discount (requires orders:discount). */
   discount?: number;
+  discountReason?: string;
   deliveryFee?: number;
   deliveryAddress?: string;
   deliveryPhone?: string;
@@ -227,6 +241,10 @@ export async function createPosOrder(input: CreatePosOrderInput) {
         showTaxOnReceipt: true,
         taxNumber: true,
         showTaxNumberOnReceipt: true,
+        autoDiscountEnabled: true,
+        autoDiscountMode: true,
+        autoDiscountValue: true,
+        autoDiscountName: true,
       },
     });
 
@@ -288,7 +306,20 @@ export async function createPosOrder(input: CreatePosOrderInput) {
     }
 
     const lineTotal = resolvedLines.reduce((s, l) => s + l.lineTotal, 0);
-    const discount = input.discount || 0;
+    if ((input.discount ?? 0) > 0) {
+      const allowed = await requirePermission("orders:discount");
+      if (!allowed.ok) {
+        return { success: false, error: "You do not have permission to apply discounts" };
+      }
+    }
+    const discountParts = computeOrderDiscount({
+      branch: branchTax,
+      lineTotal,
+      source: "POS",
+      manualDiscount: input.discount,
+      manualReason: input.discountReason,
+    });
+    const discount = discountParts.total;
     const deliveryFee = input.deliveryFee || 0;
     const { subtotal, tax, total } = computeOrderTaxAmounts({
       lineTotal,
@@ -315,6 +346,10 @@ export async function createPosOrder(input: CreatePosOrderInput) {
         subtotal,
         tax,
         discount,
+        autoDiscountAmount: discountParts.autoAmount,
+        autoDiscountLabel: discountParts.autoLabel,
+        manualDiscountAmount: discountParts.manualAmount,
+        manualDiscountReason: discountParts.manualReason,
         deliveryFee,
         total,
         paymentMethod: input.paymentMethod || null,
@@ -578,6 +613,10 @@ export async function completeComplimentaryOrder(input: CompleteComplimentaryOrd
         subtotal: 0,
         tax: 0,
         discount: 0,
+        autoDiscountAmount: 0,
+        autoDiscountLabel: null,
+        manualDiscountAmount: 0,
+        manualDiscountReason: null,
         deliveryFee: 0,
         total: 0,
       },

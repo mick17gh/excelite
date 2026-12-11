@@ -53,7 +53,8 @@ import {
 import { getPosTableContext } from "@/lib/actions/tables";
 import { savePosSnapshot, loadPosSnapshot, enqueuePosOutbox } from "@/lib/offline/pos-idb";
 import { drainPosOutbox } from "@/lib/offline/pos-sync";
-import { getBranchTaxRate } from "@/lib/actions/tax";
+import { getBranchTaxRate, type BranchTaxSettings } from "@/lib/actions/tax";
+import { computeOrderDiscount } from "@/lib/services/auto-discount";
 import { computeOrderTaxAmounts } from "@/lib/services/tax-calculation";
 import { OrderType, Role } from "@/lib/generated/prisma/client";
 import { TableServicePanel } from "@/components/pos/table-service-panel";
@@ -713,15 +714,7 @@ export function PosContent({
   const [autoSendToKitchen, setAutoSendToKitchen] = useState(true);
   
   // Tax settings state
-  const [taxSettings, setTaxSettings] = useState<{
-    rate: number;
-    name: string;
-    enabled: boolean;
-    inclusive: boolean;
-    showTaxOnReceipt: boolean;
-    taxNumber: string | null;
-    showTaxNumberOnReceipt: boolean;
-  }>({
+  const [taxSettings, setTaxSettings] = useState<BranchTaxSettings>({
     rate: 12.5,
     name: "VAT",
     enabled: true,
@@ -729,15 +722,37 @@ export function PosContent({
     showTaxOnReceipt: true,
     taxNumber: null,
     showTaxNumberOnReceipt: false,
+    autoDiscountEnabled: false,
+    autoDiscountMode: "PERCENT",
+    autoDiscountValue: 0,
+    autoDiscountName: "Discount",
+    storefrontDiscountEnabled: false,
+    storefrontDiscountMode: "PERCENT",
+    storefrontDiscountValue: 0,
+    storefrontDiscountName: "Online discount",
   });
 
+  const cartDiscount = computeOrderDiscount({
+    branch: taxSettings,
+    lineTotal: cartSubtotal,
+    source: "POS",
+  });
+  const cartDiscountLabel = cartDiscount.autoLabel ?? "Discount";
   const taxAmounts = computeOrderTaxAmounts({
     lineTotal: cartSubtotal,
+    discount: cartDiscount.total,
     ratePercent: taxSettings.rate,
     enabled: taxSettings.enabled,
     inclusive: taxSettings.inclusive,
   });
   const { subtotal: cartNetSubtotal, tax, total } = taxAmounts;
+  const cartDiscountRow =
+    cartDiscount.total > 0 ? (
+      <div className="flex justify-between text-sm">
+        <span className="text-muted-foreground">{cartDiscountLabel}</span>
+        <span className="text-red-500">-{formatCurrency(cartDiscount.total)}</span>
+      </div>
+    ) : null;
 
   // Load kitchen stations and tax settings when branch changes
   const loadKitchenStations = useCallback(async (branchId: string) => {
@@ -878,6 +893,9 @@ export function PosContent({
         total,
         subtotal: cartNetSubtotal,
         tax,
+        discount: cartDiscount.total,
+        autoDiscountAmount: cartDiscount.autoAmount,
+        autoDiscountLabel: cartDiscount.autoLabel,
         taxInclusive: taxSettings.inclusive,
         showTaxOnReceipt: taxSettings.showTaxOnReceipt,
         taxNumber: taxSettings.taxNumber,
@@ -1438,6 +1456,7 @@ export function PosContent({
                       <span className="text-muted-foreground">Items total</span>
                       <span>{formatCurrency(cartSubtotal)}</span>
                     </div>
+                    {cartDiscountRow}
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">
                         {taxSettings.name} included ({taxSettings.rate}%)
@@ -1451,6 +1470,7 @@ export function PosContent({
                       <span className="text-muted-foreground">Subtotal</span>
                       <span>{formatCurrency(cartSubtotal)}</span>
                     </div>
+                    {cartDiscountRow}
                     {taxSettings.enabled && (
                       <div className="flex justify-between text-sm">
                         <span className="text-muted-foreground">
@@ -1626,6 +1646,8 @@ export function PosContent({
         taxInclusive={taxSettings.inclusive}
         taxEnabled={taxSettings.enabled}
         lineTotal={cartSubtotal}
+        discount={cartDiscount.total}
+        discountLabel={cartDiscountLabel}
         onComplete={handlePaymentComplete}
         isProcessing={isPending}
         customers={liveCustomers}

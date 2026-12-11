@@ -42,7 +42,33 @@ describe("storefront branch tax helpers", () => {
       taxRate: 0.2,
       taxInclusive: true,
       paystackConfigured: false,
+      onlineDiscount: null,
     });
+  });
+
+  it("exposes the online discount only when enabled with a positive value", () => {
+    const row = {
+      id: "b1",
+      name: "Main",
+      code: "MAIN",
+      currency: "GHS",
+      taxEnabled: false,
+      taxRate: 0,
+      taxInclusive: false,
+      address: null,
+      city: null,
+      country: null,
+      storefrontDiscountEnabled: true,
+      storefrontDiscountMode: "PERCENT",
+      storefrontDiscountValue: 5,
+      storefrontDiscountName: " ",
+    };
+    expect(toPublicStoreBranch(row).onlineDiscount).toEqual({
+      mode: "PERCENT",
+      value: 5,
+      name: "Online discount",
+    });
+    expect(toPublicStoreBranch({ ...row, storefrontDiscountEnabled: false }).onlineDiscount).toBeNull();
   });
 
   it("sets paystackConfigured when branch has active subaccount", () => {
@@ -78,6 +104,7 @@ describe("storefront branch tax helpers", () => {
           taxRate: 0.125,
           taxInclusive: false,
           paystackConfigured: false,
+          onlineDiscount: null,
         },
         {
           id: "b2",
@@ -87,6 +114,7 @@ describe("storefront branch tax helpers", () => {
           taxRate: 0.2,
           taxInclusive: true,
           paystackConfigured: false,
+          onlineDiscount: null,
         },
       ],
     };
@@ -171,6 +199,7 @@ describe("buildPublicStoreConfig", () => {
         taxRate: 0.125,
         taxInclusive: false,
         paystackConfigured: false,
+        onlineDiscount: null,
       },
       {
         id: "b-inclusive",
@@ -180,6 +209,7 @@ describe("buildPublicStoreConfig", () => {
         taxRate: 0.2,
         taxInclusive: true,
         paystackConfigured: false,
+        onlineDiscount: null,
       },
     ]);
     expect(config.checkout.taxRate).toBe(0.125);

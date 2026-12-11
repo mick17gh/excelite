@@ -18,6 +18,8 @@ import {
   buildWhatsAppOrderUrl,
 } from "@/lib/storefront/whatsapp-order-message";
 import { StorefrontChrome } from "@/components/storefront/storefront-chrome";
+import { computeOrderTaxAmounts } from "@/lib/services/tax-calculation";
+import { computeOrderDiscount } from "@/lib/services/auto-discount";
 import { useStoreHref } from "@/components/storefront/store-base-path";
 
 type Props = { organizationId: string };
@@ -86,10 +88,29 @@ export function StorefrontCheckout({ organizationId }: Props) {
     orderType === "DELIVERY" ? Number(config?.checkout.deliveryFee || 0) : 0;
   const taxRate = branch?.taxRate ?? config?.checkout.taxRate ?? 0;
   const taxInclusive = branch?.taxInclusive ?? config?.checkout.taxInclusive ?? false;
-  const taxAmount = taxInclusive
-    ? itemsTotal - itemsTotal / (1 + taxRate)
-    : itemsTotal * taxRate;
-  const amount = taxInclusive ? itemsTotal + deliveryFee : itemsTotal + taxAmount + deliveryFee;
+  // WhatsApp hand-offs create no ONLINE order, so the online discount only applies to cash/card checkout.
+  const onlineDiscount = method === "WHATSAPP" ? null : branch?.onlineDiscount ?? null;
+  const discountParts = computeOrderDiscount({
+    branch: onlineDiscount
+      ? {
+          storefrontDiscountEnabled: true,
+          storefrontDiscountMode: onlineDiscount.mode,
+          storefrontDiscountValue: onlineDiscount.value,
+          storefrontDiscountName: onlineDiscount.name,
+        }
+      : null,
+    lineTotal: itemsTotal,
+    source: "ONLINE",
+  });
+  const discountAmount = discountParts.total;
+  const { tax: taxAmount, total: amount } = computeOrderTaxAmounts({
+    lineTotal: itemsTotal,
+    discount: discountAmount,
+    deliveryFee,
+    ratePercent: taxRate * 100,
+    enabled: taxRate > 0,
+    inclusive: taxInclusive,
+  });
   const primary = String(config?.theme?.primary || "#0066FF");
   const canOrder = Boolean(config?.status.enabled && config.status.isOpenNow);
 
@@ -354,6 +375,14 @@ export function StorefrontCheckout({ organizationId }: Props) {
                   {currency} {itemsTotal.toFixed(2)}
                 </span>
               </div>
+              {discountAmount > 0 ? (
+                <div className="flex justify-between py-1 text-emerald-700">
+                  <span>{discountParts.autoLabel}</span>
+                  <span>
+                    -{currency} {discountAmount.toFixed(2)}
+                  </span>
+                </div>
+              ) : null}
               {taxInclusive && taxAmount > 0 ? (
                 <div className="flex justify-between py-1 text-slate-500">
                   <span>Tax included</span>

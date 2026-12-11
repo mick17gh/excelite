@@ -2,7 +2,9 @@ import ReceiptPrinterEncoder from "@point-of-sale/receipt-printer-encoder";
 import { format } from "date-fns";
 import { formatPaymentMethodLabel } from "@/lib/payments/payment-methods";
 import {
+  receiptDiscountLines,
   receiptLineAmount,
+  receiptSubtotalBeforeDiscount,
   receiptTaxLabel,
   receiptTaxNumberLine,
   shouldShowInclusiveFootnote,
@@ -88,8 +90,10 @@ export function buildReceiptBytes(order: ThermalReceiptOrder, options: BuildRece
   encoder.line(ruleLine(columns));
 
   const showBreakdown = shouldShowTaxBreakdown(order);
-  if (showBreakdown) twoCol("Subtotal", money(Number(order.subtotal ?? 0)));
-  if (Number(order.discount) > 0) twoCol("Discount", `-${money(Number(order.discount))}`);
+  if (showBreakdown) twoCol("Subtotal", money(receiptSubtotalBeforeDiscount(order)));
+  for (const line of receiptDiscountLines(order)) {
+    twoCol(sanitizeThermalText(line.label), `-${money(line.amount)}`);
+  }
   if (showBreakdown && Number(order.tax) > 0) twoCol(receiptTaxLabel(order), money(Number(order.tax)));
   if (Number(order.deliveryFee) > 0) twoCol("Delivery fee", money(Number(order.deliveryFee)));
 

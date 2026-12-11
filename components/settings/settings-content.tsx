@@ -32,6 +32,7 @@ import {
   Calculator,
   ScanBarcode,
   Store,
+  BadgePercent,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTheme } from "next-themes";
@@ -46,6 +47,11 @@ import {
   getBranchTaxRate,
   updateBranchTaxSettings,
 } from "@/lib/actions/tax";
+import {
+  BranchDiscountSection,
+  branchDiscountError,
+  type BranchDiscountFormValue,
+} from "@/components/settings/branch-discount-section";
 import { ChangePasswordCard } from "@/components/account/change-password-card";
 import { ChangePinCard } from "@/components/account/change-pin-card";
 import { ActiveSessionsCard } from "@/components/settings/active-sessions-card";
@@ -182,6 +188,18 @@ export function SettingsContent({
     taxNumber: "",
     showTaxNumberOnReceipt: false,
   });
+  const [autoDiscount, setAutoDiscount] = useState<BranchDiscountFormValue>({
+    enabled: false,
+    mode: "PERCENT",
+    value: 0,
+    name: "Discount",
+  });
+  const [storefrontDiscount, setStorefrontDiscount] = useState<BranchDiscountFormValue>({
+    enabled: false,
+    mode: "PERCENT",
+    value: 0,
+    name: "Online discount",
+  });
 
   useEffect(() => {
     const tab = searchParams.get("tab");
@@ -206,6 +224,18 @@ export function SettingsContent({
         showTaxOnReceipt: settings.showTaxOnReceipt,
         taxNumber: settings.taxNumber ?? "",
         showTaxNumberOnReceipt: settings.showTaxNumberOnReceipt,
+      });
+      setAutoDiscount({
+        enabled: settings.autoDiscountEnabled,
+        mode: settings.autoDiscountMode,
+        value: settings.autoDiscountValue,
+        name: settings.autoDiscountName,
+      });
+      setStorefrontDiscount({
+        enabled: settings.storefrontDiscountEnabled,
+        mode: settings.storefrontDiscountMode,
+        value: settings.storefrontDiscountValue,
+        name: settings.storefrontDiscountName,
       });
       setTaxLoadedForBranch(selectedBranch);
     }).catch((error) => {
@@ -255,11 +285,35 @@ export function SettingsContent({
       return;
     }
 
+    const discountError =
+      branchDiscountError(autoDiscount) ??
+      (storefrontPlatformEnabled ? branchDiscountError(storefrontDiscount) : null);
+    if (discountError) {
+      toast.error(discountError);
+      return;
+    }
+
     startTransition(async () => {
-      const result = await updateBranchTaxSettings(selectedBranch, taxSettings);
-      
+      const result = await updateBranchTaxSettings(selectedBranch, {
+        ...taxSettings,
+        autoDiscountEnabled: autoDiscount.enabled,
+        autoDiscountMode: autoDiscount.mode,
+        autoDiscountValue: autoDiscount.value,
+        autoDiscountName: autoDiscount.name,
+        ...(storefrontPlatformEnabled && {
+          storefrontDiscountEnabled: storefrontDiscount.enabled,
+          storefrontDiscountMode: storefrontDiscount.mode,
+          storefrontDiscountValue: storefrontDiscount.value,
+          storefrontDiscountName: storefrontDiscount.name,
+        }),
+      });
+
       if (result.success) {
-        toast.success("Tax settings updated successfully");
+        if (result.data) {
+          setAutoDiscount((prev) => ({ ...prev, name: result.data.autoDiscountName }));
+          setStorefrontDiscount((prev) => ({ ...prev, name: result.data.storefrontDiscountName }));
+        }
+        toast.success("Tax and discount settings updated");
       } else {
         toast.error(result.error || "Failed to update tax settings");
       }
@@ -704,6 +758,54 @@ export function SettingsContent({
                   <Save className="mr-1.5 h-3.5 w-3.5" />
                 )}
                 Save Tax Settings
+              </Button>
+            </div>
+          </CardContent>
+        </ContentCard>
+
+        <ContentCard className="mt-4">
+          <CardHeader className="py-3 px-4">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <BadgePercent className="h-4 w-4" />
+              Automatic discount
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Taken off every order at the selected branch before tax and delivery. Nobody has to
+              enter it; POS, dashboard and call-center orders apply it automatically.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="px-4 pb-4 pt-0 space-y-4">
+            <BranchDiscountSection
+              idPrefix="auto-discount"
+              title="Counter discount"
+              description="POS, dashboard, call-center, WhatsApp and walk-in orders."
+              namePlaceholder="Discount"
+              value={autoDiscount}
+              onChange={setAutoDiscount}
+            />
+
+            {storefrontPlatformEnabled && (
+              <>
+                <Separator />
+                <BranchDiscountSection
+                  idPrefix="storefront-discount"
+                  title="Online store discount"
+                  description="Applies to online store orders instead of the counter discount."
+                  namePlaceholder="Online discount"
+                  value={storefrontDiscount}
+                  onChange={setStorefrontDiscount}
+                />
+              </>
+            )}
+
+            <div className="flex justify-end">
+              <Button className={dashboardPrimaryButtonClass} onClick={handleSaveTaxSettings} disabled={isPending || !selectedBranch}>
+                {isPending ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                Save Discount Settings
               </Button>
             </div>
           </CardContent>

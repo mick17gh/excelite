@@ -33,6 +33,14 @@ export type BranchScalarsForClient = {
   showTaxNumberOnReceipt: boolean;
   blockSalesWhenOutOfStock: boolean | null;
   tableServiceEnabled: boolean;
+  autoDiscountEnabled: boolean;
+  autoDiscountMode: string;
+  autoDiscountValue: number;
+  autoDiscountName: string;
+  storefrontDiscountEnabled: boolean;
+  storefrontDiscountMode: string;
+  storefrontDiscountValue: number;
+  storefrontDiscountName: string;
   paystackSubaccountCode: string | null;
   paystackSubaccountId: number | null;
   settlementBankCode: string | null;
@@ -169,6 +177,14 @@ export function serializeBranchScalarsForClient(branch: Branch): BranchScalarsFo
     showTaxNumberOnReceipt: branch.showTaxNumberOnReceipt,
     blockSalesWhenOutOfStock: branch.blockSalesWhenOutOfStock,
     tableServiceEnabled: branch.tableServiceEnabled,
+    autoDiscountEnabled: branch.autoDiscountEnabled,
+    autoDiscountMode: branch.autoDiscountMode,
+    autoDiscountValue: decimalToNumber(branch.autoDiscountValue),
+    autoDiscountName: branch.autoDiscountName,
+    storefrontDiscountEnabled: branch.storefrontDiscountEnabled,
+    storefrontDiscountMode: branch.storefrontDiscountMode,
+    storefrontDiscountValue: decimalToNumber(branch.storefrontDiscountValue),
+    storefrontDiscountName: branch.storefrontDiscountName,
     paystackSubaccountCode: branch.paystackSubaccountCode,
     paystackSubaccountId: branch.paystackSubaccountId,
     settlementBankCode: branch.settlementBankCode,

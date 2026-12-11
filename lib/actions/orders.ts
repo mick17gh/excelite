@@ -12,6 +12,8 @@ import {
 import { filterOrderItemsForKitchenStation } from "@/lib/kitchen/category-routing";
 import { getKitchenEligibleOrderItems } from "@/lib/kitchen/ticket-items";
 import { computeOrderTaxAmounts } from "@/lib/services/tax-calculation";
+import { computeOrderDiscount } from "@/lib/services/auto-discount";
+import { requirePermission } from "@/lib/permissions/require";
 import { resolveOrderPlacedByName } from "@/lib/orders/placed-by";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
@@ -78,6 +80,10 @@ function serializeOrder(order: Record<string, any>) {
     subtotal: Number(order.subtotal),
     tax: Number(order.tax),
     discount: Number(order.discount),
+    autoDiscountAmount: Number(order.autoDiscountAmount ?? 0),
+    autoDiscountLabel: (order.autoDiscountLabel as string | null) ?? null,
+    manualDiscountAmount: Number(order.manualDiscountAmount ?? 0),
+    manualDiscountReason: (order.manualDiscountReason as string | null) ?? null,
     deliveryFee: Number(order.deliveryFee),
     total: Number(order.total),
     paymentMethod: order.paymentMethod ?? null,
@@ -118,7 +124,9 @@ export interface CreateOrderInput {
   deliveryPhone?: string;
   deliveryNotes?: string;
   deliveryFee?: number;
+  /** Extra manual discount on top of the branch automatic discount (requires orders:discount). Ignored for ONLINE. */
   discount?: number;
+  discountReason?: string;
   sendToKitchen?: boolean;
   stationId?: string;
 }
@@ -316,6 +324,10 @@ export async function getOrderById(id: string) {
         subtotal: Number(order.subtotal),
         tax: Number(order.tax),
         discount: Number(order.discount),
+        autoDiscountAmount: Number(order.autoDiscountAmount ?? 0),
+        autoDiscountLabel: order.autoDiscountLabel ?? null,
+        manualDiscountAmount: Number(order.manualDiscountAmount ?? 0),
+        manualDiscountReason: order.manualDiscountReason ?? null,
         deliveryFee: Number(order.deliveryFee),
         total: Number(order.total),
         paymentMethod: order.paymentMethod,
@@ -529,9 +541,35 @@ export async function createOrder(input: CreateOrderInput) {
 
     const branch = await db.branch.findUnique({
       where: { id: input.branchId },
-      select: { taxRate: true, taxEnabled: true, taxInclusive: true },
+      select: {
+        taxRate: true,
+        taxEnabled: true,
+        taxInclusive: true,
+        autoDiscountEnabled: true,
+        autoDiscountMode: true,
+        autoDiscountValue: true,
+        autoDiscountName: true,
+        storefrontDiscountEnabled: true,
+        storefrontDiscountMode: true,
+        storefrontDiscountValue: true,
+        storefrontDiscountName: true,
+      },
     });
-    const discount = input.discount || 0;
+    const manualDiscount = input.source === "ONLINE" ? 0 : input.discount ?? 0;
+    if (manualDiscount > 0) {
+      const allowed = await requirePermission("orders:discount");
+      if (!allowed.ok) {
+        return { error: "You do not have permission to apply discounts" };
+      }
+    }
+    const discountParts = computeOrderDiscount({
+      branch,
+      lineTotal: subtotal,
+      source: input.source,
+      manualDiscount,
+      manualReason: input.discountReason,
+    });
+    const discount = discountParts.total;
     const deliveryFee = input.deliveryFee || 0;
     const { subtotal: netSubtotal, tax, total } = computeOrderTaxAmounts({
       lineTotal: subtotal,
@@ -558,6 +596,10 @@ export async function createOrder(input: CreateOrderInput) {
         subtotal: netSubtotal,
         tax,
         discount,
+        autoDiscountAmount: discountParts.autoAmount,
+        autoDiscountLabel: discountParts.autoLabel,
+        manualDiscountAmount: discountParts.manualAmount,
+        manualDiscountReason: discountParts.manualReason,
         deliveryFee,
         total,
         paymentMethod: input.paymentMethod || null,

@@ -5,6 +5,11 @@ import { isPaystackStorefrontEnabledForOrg } from "@/lib/paystack/credentials";
 import { branchHasPaystackSettlement } from "@/lib/paystack/initialize";
 import { getStoreAvailabilityByHours, type BusinessHours } from "@/lib/storefront/hours";
 import { getPrimaryBannerUrl, resolveStoreBanners, type StoreBanner } from "@/lib/storefront/banners";
+import {
+  normalizeDiscountMode,
+  storefrontDiscountLabel,
+  type DiscountMode,
+} from "@/lib/services/auto-discount";
 
 export type { StoreBanner };
 
@@ -18,6 +23,8 @@ export type PublicStoreBranch = {
   taxInclusive: boolean;
   /** True when org Paystack is on and this branch has a linked subaccount. */
   paystackConfigured: boolean;
+  /** Branch online-store discount taken off the items total before tax; null when off. */
+  onlineDiscount: { mode: DiscountMode; value: number; name: string } | null;
 };
 
 export type PublicStoreConfig = {
@@ -91,6 +98,10 @@ type StorefrontBranchRow = {
   taxInclusive: boolean;
   paystackSubaccountCode?: string | null;
   paystackSubaccountActive?: boolean | null;
+  storefrontDiscountEnabled?: boolean | null;
+  storefrontDiscountMode?: string | null;
+  storefrontDiscountValue?: unknown;
+  storefrontDiscountName?: string | null;
   address: string | null;
   city: string | null;
   country: string | null;
@@ -98,6 +109,16 @@ type StorefrontBranchRow = {
 
 export function branchTaxRateDecimal(branch: Pick<StorefrontBranchRow, "taxEnabled" | "taxRate">): number {
   return branch.taxEnabled ? Number(branch.taxRate || 0) / 100 : 0;
+}
+
+function toOnlineDiscount(branch: StorefrontBranchRow): PublicStoreBranch["onlineDiscount"] {
+  const value = Number(branch.storefrontDiscountValue ?? 0);
+  if (!branch.storefrontDiscountEnabled || !Number.isFinite(value) || value <= 0) return null;
+  return {
+    mode: normalizeDiscountMode(branch.storefrontDiscountMode),
+    value,
+    name: storefrontDiscountLabel({ storefrontDiscountName: branch.storefrontDiscountName }),
+  };
 }
 
 export function toPublicStoreBranch(
@@ -114,6 +135,7 @@ export function toPublicStoreBranch(
     paystackConfigured: options?.includePaystackStatus
       ? branchHasPaystackSettlement(branch)
       : false,
+    onlineDiscount: toOnlineDiscount(branch),
   };
 }
 
@@ -142,6 +164,10 @@ export async function getOrganizationForStorefront(organizationId: string) {
           taxInclusive: true,
           paystackSubaccountCode: true,
           paystackSubaccountActive: true,
+          storefrontDiscountEnabled: true,
+          storefrontDiscountMode: true,
+          storefrontDiscountValue: true,
+          storefrontDiscountName: true,
           address: true,
           city: true,
           country: true,

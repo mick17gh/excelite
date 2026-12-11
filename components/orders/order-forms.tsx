@@ -46,13 +46,15 @@ import {
   validateOptionSelections,
 } from "@/lib/menu-option-client";
 import { computeOrderTaxAmounts } from "@/lib/services/tax-calculation";
+import { computeOrderDiscount, type BranchDiscountSettings } from "@/lib/services/auto-discount";
+import { usePermissionsOptional } from "@/contexts/permissions-context";
 import { shouldShowTaxBreakdown } from "@/lib/services/receipt-display";
 import { useMenuStockAvailability } from "@/hooks/use-menu-stock-availability";
 import { validateMenuItemStockForSale } from "@/lib/actions/menu-stock-availability";
 import { Badge } from "@/components/ui/badge";
 import { orderModalHeaderClass } from "@/components/orders/order-styles";
 
-interface Branch {
+interface Branch extends BranchDiscountSettings {
   id: string;
   name: string;
   code: string;
@@ -124,6 +126,8 @@ export function CreateOrderDialog({
   const [deliveryPhone, setDeliveryPhone] = useState("");
   const [deliveryNotes, setDeliveryNotes] = useState("");
   const { formatCurrency } = useCurrency();
+  const canApplyManualDiscount =
+    usePermissionsOptional()?.hasPermission("orders:discount") ?? false;
 
   const [menuItems, setMenuItems] = useState<MenuItem[]>(seedMenuItems);
   const [localCustomers, setLocalCustomers] =
@@ -251,11 +255,21 @@ export function CreateOrderDialog({
     Math.round(
       cart.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0) * 100,
     ) / 100;
-  const discount = Math.round((parseFloat(discountStr) || 0) * 100) / 100;
+  const manualDiscount =
+    canApplyManualDiscount && source !== "ONLINE"
+      ? Math.round((parseFloat(discountStr) || 0) * 100) / 100
+      : 0;
   const deliveryFee = Math.round((parseFloat(deliveryFeeStr) || 0) * 100) / 100;
   const isDelivery = type === "DELIVERY";
 
   const selectedBranch = branches.find((b) => b.id === branchId);
+  const discountParts = computeOrderDiscount({
+    branch: selectedBranch,
+    lineTotal,
+    source,
+    manualDiscount,
+  });
+  const discount = discountParts.total;
   const showTaxBreakdown = shouldShowTaxBreakdown({
     showTaxOnReceipt: selectedBranch?.showTaxOnReceipt,
   });
@@ -423,7 +437,7 @@ export function CreateOrderDialog({
           menuItemOptionIds: c.menuItemOptionIds,
         })),
         notes: notes || undefined,
-        discount,
+        discount: manualDiscount > 0 ? manualDiscount : undefined,
         deliveryFee: isDelivery ? deliveryFee : 0,
         deliveryAddress: isDelivery ? deliveryAddress : undefined,
         deliveryNeighborhood: isDelivery ? deliveryNeighborhood : undefined,
@@ -737,19 +751,21 @@ export function CreateOrderDialog({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-2">
-              <Label>Discount</Label>
-              <Input
-                inputMode="decimal"
-                placeholder="0.00"
-                value={discountStr}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (v === "" || /^\d*\.?\d{0,2}$/.test(v)) setDiscountStr(v);
-                }}
-              />
-            </div>
+          <div className={cn("grid gap-3", canApplyManualDiscount && source !== "ONLINE" ? "grid-cols-2" : "grid-cols-1")}>
+            {canApplyManualDiscount && source !== "ONLINE" && (
+              <div className="grid gap-2">
+                <Label>Extra discount</Label>
+                <Input
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={discountStr}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === "" || /^\d*\.?\d{0,2}$/.test(v)) setDiscountStr(v);
+                  }}
+                />
+              </div>
+            )}
             <div className="grid gap-2">
               <Label>Notes</Label>
               <Textarea
@@ -770,11 +786,19 @@ export function CreateOrderDialog({
                 </span>
                 <span>{formatCurrency(lineTotal)}</span>
               </div>
-              {discount > 0 && (
+              {discountParts.autoAmount > 0 && (
                 <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Discount</span>
+                  <span className="text-muted-foreground">{discountParts.autoLabel}</span>
                   <span className="text-red-500">
-                    -{formatCurrency(discount)}
+                    -{formatCurrency(discountParts.autoAmount)}
+                  </span>
+                </div>
+              )}
+              {discountParts.manualAmount > 0 && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Extra discount</span>
+                  <span className="text-red-500">
+                    -{formatCurrency(discountParts.manualAmount)}
                   </span>
                 </div>
               )}

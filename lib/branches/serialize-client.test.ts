@@ -41,6 +41,14 @@ function mockBranch(overrides: Record<string, unknown> = {}) {
     showTaxNumberOnReceipt: false,
     blockSalesWhenOutOfStock: null,
     tableServiceEnabled: false,
+    autoDiscountEnabled: true,
+    autoDiscountMode: "PERCENT",
+    autoDiscountValue: mockDecimal(10),
+    autoDiscountName: "Discount",
+    storefrontDiscountEnabled: false,
+    storefrontDiscountMode: "AMOUNT",
+    storefrontDiscountValue: mockDecimal(5),
+    storefrontDiscountName: "Online discount",
     paystackSubaccountCode: "ACCT_test",
     paystackSubaccountId: 1,
     settlementBankCode: null,
@@ -68,6 +76,8 @@ describe("serializeBranchScalarsForClient", () => {
     expect(typeof result.longitude).toBe("number");
     expect(typeof result.paystackPercentageCharge).toBe("number");
     expect(result.paystackPercentageCharge).toBe(0);
+    expect(result.autoDiscountValue).toBe(10);
+    expect(result.storefrontDiscountValue).toBe(5);
     expect(result.createdAt).toBe("2026-01-15T12:00:00.000Z");
   });
 

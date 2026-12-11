@@ -625,6 +625,8 @@ export async function generateStorefrontConfig(organizationId: string) {
           menu: "Fetch live menu via GET .../menu?branchId={id} after the customer picks a branch (includes optionGroups). Omit branchId to return all active items.",
           orders: "POST items[].menuItemOptionIds with selected option ids from menu.optionGroups[].options[].id",
           tax: "Use branches[].taxRate and branches[].taxInclusive for the customer's selected branchId. checkout.taxRate/taxInclusive are deprecated (first branch only).",
+          discount:
+            "branches[].onlineDiscount ({ mode: PERCENT|AMOUNT, value, name } or null) is applied by the server to the items total before tax and delivery. PERCENT value 10 means 10%; AMOUNT is capped at the items total. Show it at checkout so the preview matches the order total.",
           paystack:
             "When features.paystackEnabled is true, only show Paystack checkout for branches where branches[].paystackConfigured is true. Each branch must have a linked Paystack subaccount (ACCT_...) in dashboard Branch settings before card payments work.",
         },

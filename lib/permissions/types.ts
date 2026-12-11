@@ -58,6 +58,7 @@ export type Permission =
   | "orders:edit"
   | "orders:assign"
   | "orders:cancel"
+  | "orders:discount"
   | "warehouse:view"
   | "warehouse:create"
   | "warehouse:edit"
@@ -142,6 +143,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   "orders:edit",
   "orders:assign",
   "orders:cancel",
+  "orders:discount",
   "warehouse:view",
   "warehouse:create",
   "warehouse:edit",
@@ -297,6 +299,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       "orders:edit",
       "orders:assign",
       "orders:cancel",
+      "orders:discount",
       "tables:view",
       "tables:manage",
       "tables:assign",
@@ -389,6 +392,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "orders:edit": "Edit orders",
   "orders:assign": "Assign orders",
   "orders:cancel": "Cancel orders",
+  "orders:discount": "Apply manual discounts",
   "warehouse:view": "View warehouse",
   "warehouse:create": "Create warehouse items",
   "warehouse:edit": "Edit warehouse",

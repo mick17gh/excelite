@@ -15,7 +15,9 @@ import { useCurrency } from "@/contexts/currency-context";
 import { format } from "date-fns";
 import QRCode from "qrcode";
 import {
+  receiptDiscountLines,
   receiptLineAmount,
+  receiptSubtotalBeforeDiscount,
   receiptTaxLabel,
   receiptTaxNumberLine,
   shouldShowInclusiveFootnote,
@@ -79,15 +81,15 @@ function ReceiptTotalsBlock({
       {showBreakdown ? (
         <div className="flex justify-between">
           <span>Subtotal:</span>
-          <span>{formatCurrency(Number(order.subtotal))}</span>
+          <span>{formatCurrency(receiptSubtotalBeforeDiscount(order))}</span>
         </div>
       ) : null}
-      {Number(order.discount) > 0 && (
-        <div className="flex justify-between text-muted-foreground">
-          <span>Discount:</span>
-          <span>-{formatCurrency(Number(order.discount))}</span>
+      {receiptDiscountLines(order).map((line) => (
+        <div key={line.label} className="flex justify-between text-muted-foreground">
+          <span>{line.label}:</span>
+          <span>-{formatCurrency(line.amount)}</span>
         </div>
-      )}
+      ))}
       {showBreakdown && Number(order.tax) > 0 ? (
         <div className="flex justify-between">
           <span>{receiptTaxLabel(order)}:</span>
