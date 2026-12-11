@@ -12,18 +12,20 @@ import {
   loadStorefrontCart,
   type StorefrontCartLine,
 } from "@/lib/storefront/cart-storage";
-import { buildPaystackCallbackUrl } from "@/lib/storefront/paystack-callback";
+import { buildPaystackCallbackUrl } from "@/lib/storefront/paystack-url";
 import {
   buildWhatsAppOrderMessage,
   buildWhatsAppOrderUrl,
 } from "@/lib/storefront/whatsapp-order-message";
 import { StorefrontChrome } from "@/components/storefront/storefront-chrome";
+import { useStoreHref } from "@/components/storefront/store-base-path";
 
 type Props = { organizationId: string };
 
 type CheckoutMethod = "CASH" | "WHATSAPP" | "PAYSTACK";
 
 export function StorefrontCheckout({ organizationId }: Props) {
+  const toStore = useStoreHref();
   const router = useRouter();
   const [config, setConfig] = useState<PublicStoreConfig | null>(null);
   const [cart, setCart] = useState<StorefrontCartLine[]>([]);
@@ -192,7 +194,7 @@ export function StorefrontCheckout({ organizationId }: Props) {
       const orderNumber = orderJson.data.orderNumber as string;
 
       if (method === "PAYSTACK") {
-        const callbackUrl = buildPaystackCallbackUrl(window.location.origin, orderNumber);
+        const callbackUrl = buildPaystackCallbackUrl(window.location.origin, orderNumber, toStore("/"));
         const payRes = await fetch(`/api/public/store/${organizationId}/payments/initialize`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -211,7 +213,7 @@ export function StorefrontCheckout({ organizationId }: Props) {
 
       clearStorefrontCart(organizationId);
       const trackPhone = encodeURIComponent(phone.trim());
-      router.push(`/order/${orderNumber}?phone=${trackPhone}`);
+      router.push(toStore(`/order/${orderNumber}?phone=${trackPhone}`));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Checkout failed");
     } finally {
@@ -245,7 +247,7 @@ export function StorefrontCheckout({ organizationId }: Props) {
 
         {cart.length === 0 ? (
           <p className="rounded-2xl border bg-white p-4 text-sm text-slate-600">
-            Your cart is empty. <a href="/" className="underline" style={{ color: primary }}>Browse the menu</a>
+            Your cart is empty. <a href={toStore("/")} className="underline" style={{ color: primary }}>Browse the menu</a>
           </p>
         ) : (
           <>

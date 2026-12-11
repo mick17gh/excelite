@@ -20,12 +20,14 @@ import { StorefrontChrome } from "@/components/storefront/storefront-chrome";
 import { StorefrontBannerCarousel } from "@/components/storefront/storefront-banner-carousel";
 import { StorefrontClosed } from "@/components/storefront/storefront-closed";
 import { StorefrontProductCard } from "@/components/storefront/storefront-product-card";
+import { useStoreHref } from "@/components/storefront/store-base-path";
 
 type Props = {
   organizationId: string;
 };
 
 export function StorefrontHome({ organizationId }: Props) {
+  const toStore = useStoreHref();
   const router = useRouter();
   const [config, setConfig] = useState<PublicStoreConfig | null>(null);
   const [menu, setMenu] = useState<PublicMenuItem[]>([]);
@@ -416,7 +418,7 @@ export function StorefrontHome({ organizationId }: Props) {
                   className="flex w-full items-center justify-center rounded-xl bg-[#0066FF] px-4 py-3 text-sm font-bold text-white hover:bg-[#0052CC]"
                   onClick={() => {
                     // Navigate before unmounting the drawer — Link + setCartOpen(false) can cancel navigation.
-                    router.push("/checkout");
+                    router.push(toStore("/checkout"));
                   }}
                 >
                   Checkout

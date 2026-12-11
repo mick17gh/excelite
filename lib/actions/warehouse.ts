@@ -7,6 +7,7 @@ import {
   assertBranchReceiveAllowed,
   assertWarehouseMutationAllowed,
 } from "@/lib/actions/warehouse-auth";
+import { requirePermission } from "@/lib/permissions/require";
 import {
   branchLimitsFromWarehouseItem,
   normalizeWarehouseMaxStock,
@@ -198,15 +199,16 @@ export async function getWarehouseTransfers(warehouseId?: string) {
 
 export async function createWarehouse(input: CreateWarehouseInput) {
   try {
-    const existing = await db.warehouse.findUnique({ where: { code: input.code } });
+    const auth = await requirePermission("warehouse:create");
+    if (!auth.ok) return { error: auth.error };
+    const org = { id: auth.ctx.organizationId };
+
+    const existing = await db.warehouse.findFirst({
+      where: { code: input.code, organizationId: org.id },
+      select: { id: true },
+    });
     if (existing) {
       return { error: "A warehouse with this code already exists" };
-    }
-
-    // Get the organization ID (assuming single org setup)
-    const org = await db.organization.findFirst();
-    if (!org) {
-      return { error: "No organization found. Please create an organization first." };
     }
 
     const warehouse = await db.warehouse.create({

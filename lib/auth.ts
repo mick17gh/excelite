@@ -2,12 +2,13 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import bcrypt from "bcryptjs";
-import { db } from "./db";
+import { baseDb } from "./db-base";
 import { sendPasswordResetEmail } from "./services/email";
 import { verifyCredentialPassword } from "./auth/credential-password";
 
 export const ROLES = {
     SUPER_ADMIN: "SUPER_ADMIN",
+    ADMIN: "ADMIN",
     EXECUTIVE: "EXECUTIVE",
     OPERATIONS_MANAGER: "OPERATIONS_MANAGER",
     BRANCH_MANAGER: "BRANCH_MANAGER",
@@ -24,6 +25,15 @@ export type Role = keyof typeof ROLES;
 
 export const ROLE_PERMISSIONS = {
     SUPER_ADMIN: {
+        canViewAllBranches: true,
+        canEditData: true,
+        canDeleteData: true,
+        canManageUsers: true,
+        canViewReports: true,
+        canViewAuditLogs: true,
+        canManageSettings: true,
+    },
+    ADMIN: {
         canViewAllBranches: true,
         canEditData: true,
         canDeleteData: true,
@@ -130,7 +140,7 @@ export const auth = betterAuth({
         process.env.NEXT_PUBLIC_APP_URL ||
         "http://localhost:3000",
     secret: process.env.BETTER_AUTH_SECRET,
-    database: prismaAdapter(db, {
+    database: prismaAdapter(baseDb, {
         provider: "postgresql",
     }),
     // trustedOrigins: [
@@ -154,7 +164,13 @@ export const auth = betterAuth({
             console.log("[Auth] Sending password reset email to:", user.email);
             console.log("[Auth] Reset URL:", url);
             try {
-                const result = await sendPasswordResetEmail(user.email, user.name || "User", url);
+                const callbackURL = new URL(url).searchParams.get("callbackURL");
+                const isInvite = callbackURL
+                    ? new URL(callbackURL, url).searchParams.get("invite") === "1"
+                    : false;
+                const result = await sendPasswordResetEmail(user.email, user.name || "User", url, {
+                    invite: isInvite,
+                });
                 console.log("[Auth] Password reset email sent:", result);
                 if (!result) {
                     throw new Error("Email service returned false");

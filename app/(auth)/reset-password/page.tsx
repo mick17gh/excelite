@@ -9,7 +9,13 @@ export const metadata = {
   description: `Create a new password for your ${SERVGO_BRAND.name} account`,
 };
 
-export default function ResetPasswordPage() {
+export default async function ResetPasswordPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ invite?: string }>;
+}) {
+  const isInvite = (await searchParams).invite === "1";
+
   return (
     <div className="relative min-h-screen flex items-center justify-center p-6 md:p-8 overflow-hidden servgo-hero-bg">
       <div className="servgo-orb servgo-orb-blue w-[320px] h-[320px] -top-20 -right-20 animate-servgo-pulse-ring opacity-60" />
@@ -29,9 +35,11 @@ export default function ResetPasswordPage() {
 
         <div className="text-center">
           <h2 className="text-2xl font-bold tracking-tight text-[#001F5C]">
-            Reset your password
+            {isInvite ? `Welcome to ${SERVGO_BRAND.name}` : "Reset your password"}
           </h2>
-          <p className="text-[#001F5C]/60 mt-2">Enter your new password below</p>
+          <p className="text-[#001F5C]/60 mt-2">
+            {isInvite ? "Set a password to finish setting up your account" : "Enter your new password below"}
+          </p>
         </div>
 
         <div className="p-6 md:p-8 rounded-2xl servgo-glass border border-white/60 shadow-lg">
@@ -43,7 +51,7 @@ export default function ResetPasswordPage() {
         </div>
 
         <p className="text-center text-sm text-[#001F5C]/60">
-          Remember your password?{" "}
+          {isInvite ? "Already set your password?" : "Remember your password?"}{" "}
           <Link href="/login" className="text-[#0052CC] hover:underline font-medium">
             Back to login
           </Link>

@@ -76,6 +76,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "tables:view",
     "tables:manage",
     "tables:assign",
+    "billing:view",
   ],
 
   EXECUTIVE: [
@@ -140,6 +141,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "tables:view",
     "tables:manage",
     "tables:assign",
+    "billing:view",
   ],
 
   OPERATIONS_MANAGER: [
@@ -397,6 +399,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     ...FULL_REPORTS_DEFAULTS,
     "orders:view",
     "customers:view",
+    "billing:view",
   ],
 
   GENERIC: [],

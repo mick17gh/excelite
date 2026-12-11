@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { authenticateApiKey } from "@/lib/services/api-keys";
+import { accruePlatformFeeSafely } from "@/lib/platform-fees/accrue";
 
 // GET /api/v1/payments - List payments by order
 export async function GET(request: NextRequest) {
@@ -85,6 +86,7 @@ export async function POST(request: NextRequest) {
             orderReceivedTime: new Date(),
           },
         });
+        await accruePlatformFeeSafely(orderId);
       }
     }
 

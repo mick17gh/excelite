@@ -181,7 +181,7 @@ export function UsersContent({
 
   const totalUsers = total;
   const activeUsers = users.filter((u) => u.isActive).length;
-  const adminUsers = users.filter((u) => u.role === "SUPER_ADMIN" || u.role === "ADMIN" || u.role === "EXECUTIVE").length;
+  const adminUsers = users.filter((u) => u.role === "ADMIN" || u.role === "EXECUTIVE").length;
   const branchManagers = users.filter((u) => u.role === "BRANCH_MANAGER").length;
 
   const getInitials = (name: string) => {

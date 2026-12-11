@@ -25,6 +25,8 @@ export type PublicStoreConfig = {
   store: {
     name: string;
     slug: string;
+    /** Verified custom domain (host only), if any. */
+    customDomain?: string | null;
     description: string | null;
     logoUrl: string | null;
     /** @deprecated Use banners[0]?.url */
@@ -122,8 +124,9 @@ export function findPublicStoreBranch(
   return config.branches.find((branch) => branch.id === branchId);
 }
 
+/** Org for public store APIs; suspended organizations are treated as not found. */
 export async function getOrganizationForStorefront(organizationId: string) {
-  return db.organization.findUnique({
+  const org = await db.organization.findUnique({
     where: { id: organizationId },
     include: {
       branches: {
@@ -146,6 +149,7 @@ export async function getOrganizationForStorefront(organizationId: string) {
       },
     },
   });
+  return org && !org.suspendedAt ? org : null;
 }
 
 export function isStorefrontEnabledForOrg(
@@ -190,6 +194,7 @@ export function buildPublicStoreConfig(
     store: {
       name: org.storeName || org.name,
       slug: org.storeSlug || "",
+      customDomain: org.customDomainVerifiedAt ? org.customDomain : null,
       description: org.storeDescription,
       logoUrl: org.storeLogoUrl,
       bannerUrl: getPrimaryBannerUrl(banners),
@@ -273,9 +278,13 @@ export function resolveAllowedStorefrontOrigins(orgConfig: PublicStoreConfig): s
   if (env) {
     return env.split(",").map((part) => part.trim()).filter(Boolean);
   }
+  const origins: string[] = [];
   const slug = orgConfig.store.slug?.trim();
-  if (!slug) return [];
-  return [`https://${slug}.servgo.app`];
+  const root = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "servgo.app").trim().toLowerCase();
+  if (slug) origins.push(`https://${slug}.${root}`);
+  const customDomain = orgConfig.store.customDomain?.trim();
+  if (customDomain) origins.push(`https://${customDomain}`);
+  return origins;
 }
 
 export { getPaystackSecretForOrganization } from "@/lib/paystack/credentials";

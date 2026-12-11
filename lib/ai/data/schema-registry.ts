@@ -20,7 +20,7 @@ export const SCHEMA_REGISTRY: SchemaEntity[] = [
     allowedAggregations: ['sum', 'avg', 'count', 'min', 'max'],
     allowedGroupings: ['date', 'branch', 'channel', 'dayPart'],
     timeRanges: ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'this_year', 'ytd'],
-    requiredRole: [Role.SUPER_ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER, Role.AUDITOR],
+    requiredRole: [Role.SUPER_ADMIN, Role.ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER, Role.AUDITOR],
   },
   {
     entity: 'inventory',
@@ -40,7 +40,7 @@ export const SCHEMA_REGISTRY: SchemaEntity[] = [
     ],
     allowedAggregations: ['sum', 'avg', 'count', 'min', 'max'],
     allowedGroupings: ['category', 'branch', 'unit'],
-    requiredRole: [Role.SUPER_ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER, Role.AUDITOR, Role.WAREHOUSE_STAFF],
+    requiredRole: [Role.SUPER_ADMIN, Role.ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER, Role.AUDITOR, Role.WAREHOUSE_STAFF],
   },
   {
     entity: 'menuItems',
@@ -55,7 +55,7 @@ export const SCHEMA_REGISTRY: SchemaEntity[] = [
     ],
     allowedAggregations: ['count', 'avg', 'min', 'max'],
     allowedGroupings: ['category', 'isActive'],
-    requiredRole: [Role.SUPER_ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER, Role.CALL_CENTER],
+    requiredRole: [Role.SUPER_ADMIN, Role.ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER, Role.CALL_CENTER],
   },
   {
     entity: 'staff',
@@ -71,7 +71,7 @@ export const SCHEMA_REGISTRY: SchemaEntity[] = [
     ],
     allowedAggregations: ['count'],
     allowedGroupings: ['role', 'dutyStatus', 'branch'],
-    requiredRole: [Role.SUPER_ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER],
+    requiredRole: [Role.SUPER_ADMIN, Role.ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER],
   },
   {
     entity: 'staffSchedule',
@@ -86,7 +86,7 @@ export const SCHEMA_REGISTRY: SchemaEntity[] = [
     ],
     allowedAggregations: ['count'],
     allowedGroupings: ['date', 'status', 'branch'],
-    requiredRole: [Role.SUPER_ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER],
+    requiredRole: [Role.SUPER_ADMIN, Role.ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER],
   },
   {
     entity: 'waste',
@@ -102,7 +102,7 @@ export const SCHEMA_REGISTRY: SchemaEntity[] = [
     allowedAggregations: ['sum', 'avg', 'count'],
     allowedGroupings: ['item', 'reason', 'date', 'branch'],
     timeRanges: ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month'],
-    requiredRole: [Role.SUPER_ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER, Role.AUDITOR],
+    requiredRole: [Role.SUPER_ADMIN, Role.ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER, Role.AUDITOR],
   },
   {
     entity: 'targets',
@@ -118,7 +118,7 @@ export const SCHEMA_REGISTRY: SchemaEntity[] = [
     ],
     allowedAggregations: ['sum', 'avg'],
     allowedGroupings: ['type', 'period', 'branch'],
-    requiredRole: [Role.SUPER_ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER],
+    requiredRole: [Role.SUPER_ADMIN, Role.ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER],
   },
   {
     entity: 'alerts',
@@ -134,7 +134,7 @@ export const SCHEMA_REGISTRY: SchemaEntity[] = [
     ],
     allowedAggregations: ['count'],
     allowedGroupings: ['type', 'severity', 'status', 'branch'],
-    requiredRole: [Role.SUPER_ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER],
+    requiredRole: [Role.SUPER_ADMIN, Role.ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER],
   },
   {
     entity: 'branches',
@@ -148,7 +148,7 @@ export const SCHEMA_REGISTRY: SchemaEntity[] = [
     ],
     allowedAggregations: ['count'],
     allowedGroupings: ['city', 'isActive'],
-    requiredRole: [Role.SUPER_ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER, Role.SUPERVISOR, Role.STAFF, Role.AUDITOR, Role.CALL_CENTER],
+    requiredRole: [Role.SUPER_ADMIN, Role.ADMIN, Role.EXECUTIVE, Role.OPERATIONS_MANAGER, Role.BRANCH_MANAGER, Role.SUPERVISOR, Role.STAFF, Role.AUDITOR, Role.CALL_CENTER],
   },
   {
     entity: 'transactions',

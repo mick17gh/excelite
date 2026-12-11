@@ -169,7 +169,7 @@ export async function createPosOrder(input: CreatePosOrderInput) {
 
     const menuItemIds = [...new Set(input.items.map((i) => i.menuItemId))];
     const { assertMenuItemsVisibleAtBranch } = await import(
-      "@/lib/menu/branch-availability"
+      "@/lib/menu/branch-availability.server"
     );
     const visibilityCheck = await assertMenuItemsVisibleAtBranch(
       menuItemIds,

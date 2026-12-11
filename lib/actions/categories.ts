@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { requireCurrentOrganizationId } from "@/lib/permissions/require";
 import { revalidatePath } from "next/cache";
 
 export interface CreateCategoryInput {
@@ -32,8 +33,10 @@ export async function createCategory(input: CreateCategoryInput) {
     }
 
     // Create the category in the database
+    const organizationId = await requireCurrentOrganizationId();
     const category = await db.category.create({
       data: {
+        organizationId,
         name: input.name.trim(),
         description: input.description?.trim(),
         isActive: true,

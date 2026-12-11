@@ -455,7 +455,7 @@ export async function createOrder(input: CreateOrderInput) {
     // Get menu items for pricing
     const menuItemIds = [...new Set(input.items.map((i) => i.menuItemId))];
     const { assertMenuItemsVisibleAtBranch } = await import(
-      "@/lib/menu/branch-availability"
+      "@/lib/menu/branch-availability.server"
     );
     const visibilityCheck = await assertMenuItemsVisibleAtBranch(
       menuItemIds,

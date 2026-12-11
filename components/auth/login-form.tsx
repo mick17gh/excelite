@@ -61,11 +61,9 @@ export function LoginForm({ variant = "light" }: { variant?: "light" | "dark" })
     if (mode === "pin") {
       setFormData((prev) => ({
         ...prev,
-        email: "",
         password: "",
       }));
       setShowPassword(false);
-      pinRefs.current[0]?.focus();
       return;
     }
     setFormData((prev) => ({
@@ -77,7 +75,7 @@ export function LoginForm({ variant = "light" }: { variant?: "light" | "dark" })
   const getPostLoginRoute = async (role?: string | null) => {
     const onboarding = await checkOnboardingStatus();
     if (!onboarding.data?.completed) {
-      return "/onboarding";
+      return onboarding.data?.isPlatformAdmin ? "/platform" : "/onboarding";
     }
     if (role === "WAITER" || role === "STAFF" || role === "CALL_CENTER") {
       return "/pos";
@@ -95,12 +93,13 @@ export function LoginForm({ variant = "light" }: { variant?: "light" | "dark" })
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            email: formData.email,
             pin: formData.pin,
             rememberMe: formData.rememberMe,
           }),
         });
         if (!response.ok) {
-          toast.error("Invalid PIN");
+          toast.error(response.status === 429 ? "Too many attempts. Try again in a minute." : "Invalid email or PIN");
           return;
         }
         const payload = (await response.json().catch(() => null)) as
@@ -139,6 +138,28 @@ export function LoginForm({ variant = "light" }: { variant?: "light" | "dark" })
 
   const isDark = variant === "dark";
 
+  const emailField = (
+    <div className="space-y-2">
+      <Label htmlFor="email">Email</Label>
+      <Input
+        id="email"
+        type="email"
+        placeholder="you@example.com"
+        value={formData.email}
+        onChange={(e) =>
+          setFormData({ ...formData, email: e.target.value })
+        }
+        required
+        disabled={isLoading}
+        className={`h-11 focus-visible:ring-[#0066FF]/30 ${
+          isDark
+            ? "bg-white/8 border-white/15 text-white placeholder:text-white/35"
+            : "bg-white/70 border-[#001F5C]/10"
+        }`}
+      />
+    </div>
+  );
+
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <div
@@ -174,31 +195,13 @@ export function LoginForm({ variant = "light" }: { variant?: "light" | "dark" })
           onClick={() => switchLoginMode("pin")}
           disabled={isLoading}
         >
-          PIN Only
+          Email + PIN
         </Button>
       </div>
 
           {loginMode === "password" ? (
             <>
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="you@example.com"
-                  value={formData.email}
-                  onChange={(e) =>
-                    setFormData({ ...formData, email: e.target.value })
-                  }
-                  required
-                  disabled={isLoading}
-                  className={`h-11 focus-visible:ring-[#0066FF]/30 ${
-                    isDark
-                      ? "bg-white/8 border-white/15 text-white placeholder:text-white/35"
-                      : "bg-white/70 border-[#001F5C]/10"
-                  }`}
-                />
-              </div>
+              {emailField}
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -248,6 +251,8 @@ export function LoginForm({ variant = "light" }: { variant?: "light" | "dark" })
               </div>
             </>
           ) : (
+            <>
+            {emailField}
             <div className="space-y-2">
               <Label htmlFor="pin">4-digit PIN</Label>
               <div className="flex items-center gap-2">
@@ -276,6 +281,7 @@ export function LoginForm({ variant = "light" }: { variant?: "light" | "dark" })
                 ))}
               </div>
             </div>
+            </>
           )}
 
           <div className="flex items-center space-x-2">

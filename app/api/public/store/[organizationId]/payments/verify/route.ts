@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { runWithTenant } from "@/lib/tenant/context";
 import { db } from "@/lib/db";
 import { getPaystackSecretForOrganization } from "@/lib/storefront/config";
 import { buildPaystackPaymentMetadata } from "@/lib/paystack/payment-metadata";
 import { recordStorefrontMetric } from "@/lib/storefront/metrics";
+import { accruePlatformFeeSafely } from "@/lib/platform-fees/accrue";
 
-export async function POST(req: NextRequest, context: { params: Promise<{ organizationId: string }> }) {
+async function handlePOST(req: NextRequest, context: { params: Promise<{ organizationId: string }> }) {
   const { organizationId } = await context.params;
   const { reference } = (await req.json().catch(() => ({}))) as { reference?: string };
   if (!reference) return NextResponse.json({ error: "reference is required" }, { status: 400 });
@@ -68,6 +70,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ organi
       orderReceivedTime: order.orderReceivedTime || new Date(),
     },
   });
+  await accruePlatformFeeSafely(order.id);
 
   // Mark other pending attempts for this order as failed to keep one successful attempt.
   await db.payment.updateMany({
@@ -90,4 +93,9 @@ export async function POST(req: NextRequest, context: { params: Promise<{ organi
       orderNumber: order.orderNumber,
     },
   });
+}
+
+export async function POST(req: NextRequest, context: { params: Promise<{ organizationId: string }> }) {
+  const { organizationId } = await context.params;
+  return runWithTenant(organizationId, () => handlePOST(req, context));
 }

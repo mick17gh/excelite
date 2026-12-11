@@ -11,6 +11,9 @@ export async function GET(
   // Redirect to our custom reset password page with the token
   const resetUrl = new URL("/auth/reset-password", request.url);
   resetUrl.searchParams.set("token", token);
+  if (callbackURL && new URL(callbackURL, request.url).searchParams.get("invite") === "1") {
+    resetUrl.searchParams.set("invite", "1");
+  }
   
   return NextResponse.redirect(resetUrl);
 }

@@ -6,6 +6,9 @@ import { BusinessMode, SubscriptionTier } from "@/lib/generated/prisma/client";
 import { seedOrgRolePermissions } from "@/lib/permissions/seed";
 import { serializeBranchScalarsForClient } from "@/lib/branches/serialize-client";
 import { normalizeBusinessMode } from "@/lib/business-mode";
+import { getRequestSession, resolveOrganizationIdForSession } from "@/lib/permissions/require";
+import { isPlatformAdminRole, ORG_OWNER_ROLE } from "@/lib/tenant/roles";
+import { runAsSystem } from "@/lib/tenant/context";
 
 interface OnboardingInput {
   organization: {
@@ -26,18 +29,22 @@ interface OnboardingInput {
 
 export async function completeOnboarding(input: OnboardingInput) {
   try {
-    // Check if organization already exists
-    const existingOrg = await db.organization.findFirst();
-    if (existingOrg) {
-      return { success: false, error: "Organization already exists" };
+    const session = await getRequestSession();
+    if (!session?.user?.id) {
+      return { success: false, error: "Unauthorized" };
     }
-
-    // Check if branch code is unique
-    const existingBranch = await db.branch.findUnique({
-      where: { code: input.branch.code },
+    const user = await db.user.findUnique({
+      where: { id: session.user.id },
+      select: { id: true, role: true, organizationId: true },
     });
-    if (existingBranch) {
-      return { success: false, error: "Branch code already exists" };
+    if (!user) {
+      return { success: false, error: "Unauthorized" };
+    }
+    if (isPlatformAdminRole(user.role)) {
+      return { success: false, error: "Platform admins create organizations from the platform console" };
+    }
+    if (user.organizationId) {
+      return { success: false, error: "Organization already exists" };
     }
 
     const businessMode = normalizeBusinessMode(input.organization.businessMode);
@@ -47,7 +54,7 @@ export async function completeOnboarding(input: OnboardingInput) {
         : false;
 
     // Create organization and first branch in a transaction
-    const result = await db.$transaction(async (tx) => {
+    const result = await runAsSystem(() => db.$transaction(async (tx) => {
       // Create organization
       const organization = await tx.organization.create({
         data: {
@@ -79,16 +86,15 @@ export async function completeOnboarding(input: OnboardingInput) {
         },
       });
 
-      // Link all existing users to this organization
-      await tx.user.updateMany({
-        where: { organizationId: null },
-        data: { organizationId: organization.id },
+      await tx.user.update({
+        where: { id: user.id },
+        data: { organizationId: organization.id, role: ORG_OWNER_ROLE, branchId: branch.id },
       });
 
       await seedOrgRolePermissions(tx, organization.id);
 
       return { organization, branch };
-    });
+    }));
 
     revalidatePath("/dashboard");
     revalidatePath("/onboarding");
@@ -112,12 +118,22 @@ export async function completeOnboarding(input: OnboardingInput) {
 
 export async function checkOnboardingStatus() {
   try {
-    const org = await db.organization.findFirst();
+    const session = await getRequestSession();
+    if (!session?.user?.id) {
+      return { success: false, error: "Unauthorized" };
+    }
+    const user = await db.user.findUnique({
+      where: { id: session.user.id },
+      select: { role: true, organizationId: true },
+    });
+    const isPlatformAdmin = isPlatformAdminRole(user?.role);
+    const organizationId = await resolveOrganizationIdForSession(session.user.id);
     return {
       success: true,
       data: {
-        completed: !!org,
-        organizationId: org?.id,
+        completed: Boolean(organizationId),
+        organizationId: organizationId ?? undefined,
+        isPlatformAdmin,
       },
     };
   } catch (error) {

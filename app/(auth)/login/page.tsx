@@ -3,7 +3,8 @@ import { BarChart3, Monitor, Package, ShoppingCart, Sparkles } from "lucide-reac
 import Link from "next/link";
 import Image from "next/image";
 import { SERVGO_BRAND } from "@/lib/brand-config";
-import { db } from "@/lib/db";
+import { headers } from "next/headers";
+import { getOrganizationForHost } from "@/lib/tenant/storefront-org";
 
 export const dynamic = "force-dynamic";
 
@@ -20,15 +21,8 @@ const liteFeatures = [
 ];
 
 export default async function LoginPage() {
-  const orgBranding = await db.organization.findFirst({
-    select: {
-      name: true,
-      storeName: true,
-      storeDescription: true,
-      storeLogoUrl: true,
-    },
-    orderBy: { updatedAt: "desc" },
-  });
+  const hostOrg = await getOrganizationForHost((await headers()).get("host"));
+  const orgBranding = hostOrg && !hostOrg.suspendedAt ? hostOrg : null;
 
   const brandName =
     orgBranding?.storeName?.trim() || orgBranding?.name?.trim() || SERVGO_BRAND.shortName;

@@ -79,6 +79,7 @@ export type Permission =
   | "delivery:manage"
   | "subscriptions:view"
   | "subscriptions:manage"
+  | "billing:view"
   | "organization:view"
   | "organization:edit"
   | "tables:view"
@@ -162,6 +163,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   "delivery:manage",
   "subscriptions:view",
   "subscriptions:manage",
+  "billing:view",
   "organization:view",
   "organization:edit",
   "tables:view",
@@ -172,6 +174,10 @@ export const ALL_PERMISSIONS: Permission[] = [
 ];
 
 /** Cannot be granted via Settings UI unless actor is SUPER_ADMIN */
+/** Never held by client organizations (platform billing). */
+export const PLATFORM_RESERVED_PERMISSIONS: Permission[] = ["subscriptions:manage"];
+
+/** Permissions only the org owner (ADMIN) or platform staff may grant to other roles. */
 export const PLATFORM_ONLY_PERMISSIONS: Permission[] = [
   "subscriptions:manage",
   "branches:delete",
@@ -277,6 +283,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
       "organization:edit",
       "subscriptions:view",
       "subscriptions:manage",
+      "billing:view",
     ],
   },
   {
@@ -402,6 +409,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "delivery:manage": "Manage delivery",
   "subscriptions:view": "View subscription",
   "subscriptions:manage": "Manage subscription tier",
+  "billing:view": "View platform fee billing",
   "organization:view": "View organization",
   "organization:edit": "Edit organization",
   "tables:view": "View tables",

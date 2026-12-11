@@ -1,5 +1,6 @@
 import { Role } from "@/lib/generated/prisma/client";
 import { LITE_ASSIGNABLE_ROLES, LITE_ROLE_LABELS } from "@/lib/brand-config";
+import { canAssignRole } from "@/lib/tenant/roles";
 
 export const roleDisplayNames: Record<Role, string> = {
   SUPER_ADMIN: "Super Admin",
@@ -59,10 +60,7 @@ export const USER_ASSIGNABLE_ROLES = [...LITE_ASSIGNABLE_ROLES] as const satisfi
 
 /** Roles an actor may assign when creating or editing users. */
 export function getUserAssignableRoles(actorRole: Role): Role[] {
-  if (actorRole === "SUPER_ADMIN") {
-    return [...USER_ASSIGNABLE_ROLES];
-  }
-  return [...LITE_ASSIGNABLE_ROLES];
+  return USER_ASSIGNABLE_ROLES.filter((role) => canAssignRole(actorRole, role));
 }
 
 /** Optional longer labels for user create/edit role dropdowns. */

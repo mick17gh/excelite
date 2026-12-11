@@ -51,7 +51,7 @@ async function resolveWarehouse(args: ReturnType<typeof parseArgs>) {
     return prisma.warehouse.findUnique({ where: { id: args.id } });
   }
   if (args.code) {
-    return prisma.warehouse.findUnique({ where: { code: args.code } });
+    return prisma.warehouse.findFirst({ where: { code: args.code } });
   }
   return null;
 }

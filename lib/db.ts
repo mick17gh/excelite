@@ -1,33 +1,17 @@
-import { PrismaClient } from "@/lib/generated/prisma";
+import { baseDb } from "@/lib/db-base";
+import { withTenantScope, type TenantScopedClient } from "@/lib/tenant/prisma-scope";
 
 declare global {
-  var prisma: PrismaClient | undefined;
+  var prisma: TenantScopedClient | undefined;
 }
 
-export const db = globalThis.prisma ?? new PrismaClient();
+/**
+ * Application Prisma client. Queries on organization-owned tables are filtered
+ * to the current request's organization (see lib/tenant/prisma-scope.ts).
+ * Use runAsSystem / runWithTenant from lib/tenant/context.ts to override.
+ */
+export const db: TenantScopedClient = globalThis.prisma ?? withTenantScope(baseDb);
 
-if (process.env.NODE_ENV !== 'production') {
+if (process.env.NODE_ENV !== "production") {
   globalThis.prisma = db;
 }
-
-
-// export const db = globalThis.prisma ?? new PrismaClient({
-//   datasources: {
-//     db: {
-//       url: process.env.DATABASE_URL,
-//     },
-//   },
-//   log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],
-//   // Add connection pool configuration
-//   __internal: {
-//     engine: {
-//       connectionTimeout: 20000, // 20 seconds
-//       maxWait: 20000, // 20 seconds
-//       pool_timeout: 20000, // 20 seconds
-//     },
-//   },
-// });
-
-// if (process.env.NODE_ENV !== 'production') {
-//   globalThis.prisma = db;
-// }

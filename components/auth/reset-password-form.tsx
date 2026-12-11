@@ -13,6 +13,7 @@ export function ResetPasswordForm() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const token = searchParams.get("token");
+  const isInvite = searchParams.get("invite") === "1";
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -92,9 +93,11 @@ export function ResetPasswordForm() {
           </div>
         </div>
         <div>
-          <h3 className="text-lg font-semibold">Password reset successful!</h3>
+          <h3 className="text-lg font-semibold">
+            {isInvite ? "You're all set!" : "Password reset successful!"}
+          </h3>
           <p className="text-sm text-muted-foreground mt-2">
-            Your password has been updated. Redirecting to login...
+            {isInvite ? "Your password has been set." : "Your password has been updated."} Redirecting to login...
           </p>
         </div>
         <Link href="/login">
@@ -115,16 +118,20 @@ export function ResetPasswordForm() {
           </div>
         </div>
         <div>
-          <h3 className="text-lg font-semibold">Invalid Reset Link</h3>
+          <h3 className="text-lg font-semibold">{isInvite ? "Invalid Invite Link" : "Invalid Reset Link"}</h3>
           <p className="text-sm text-muted-foreground mt-2">
-            This password reset link is invalid or has expired.
+            {isInvite
+              ? "This invite link is invalid or has expired. Ask your administrator to resend the invite."
+              : "This password reset link is invalid or has expired."}
           </p>
         </div>
-        <Link href="/forgot-password">
-          <Button className="w-full mt-4">
-            Request new reset link
-          </Button>
-        </Link>
+        {!isInvite && (
+          <Link href="/forgot-password">
+            <Button className="w-full mt-4">
+              Request new reset link
+            </Button>
+          </Link>
+        )}
       </div>
     );
   }
@@ -219,10 +226,10 @@ export function ResetPasswordForm() {
         {isLoading ? (
           <>
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Resetting password...
+            {isInvite ? "Setting password..." : "Resetting password..."}
           </>
         ) : (
-          "Reset password"
+          isInvite ? "Set password" : "Reset password"
         )}
       </Button>
     </form>

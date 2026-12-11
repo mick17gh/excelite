@@ -25,11 +25,13 @@ import { Loader2, RotateCcw, Save, Shield, UserCog } from "lucide-react";
 import { toast } from "sonner";
 import type { Role } from "@/lib/generated/prisma/client";
 import { LITE_ASSIGNABLE_ROLES, LITE_PERMISSION_GROUP_KEYS } from "@/lib/brand-config";
+import { isOrgOwnerRole, isPlatformAdminRole } from "@/lib/tenant/roles";
 import {
   EDITABLE_MATRIX_ROLES,
   PERMISSION_GROUPS,
   PERMISSION_LABELS,
   PLATFORM_ONLY_PERMISSIONS,
+  PLATFORM_RESERVED_PERMISSIONS,
   type Permission,
 } from "@/lib/permissions/types";
 import {
@@ -88,6 +90,12 @@ export function RolePermissionsTab({ actorRole }: RolePermissionsTabProps) {
     [],
   );
   const platformOnlySet = useMemo(() => new Set(PLATFORM_ONLY_PERMISSIONS), []);
+  const reservedSet = useMemo(() => new Set(PLATFORM_RESERVED_PERMISSIONS), []);
+  const actorIsOwner = isOrgOwnerRole(actorRole);
+  const actorIsPlatform = isPlatformAdminRole(actorRole);
+  const isLockedForActor = (permission: Permission) =>
+    (reservedSet.has(permission) && !actorIsPlatform) ||
+    (platformOnlySet.has(permission) && !actorIsOwner);
   const permissionSet = useMemo(() => new Set(permissions), [permissions]);
 
   const isPermissionChecked = (permission: Permission) => {
@@ -101,8 +109,8 @@ export function RolePermissionsTab({ actorRole }: RolePermissionsTabProps) {
 
   const togglePermission = (permission: Permission, checked: boolean) => {
     if (readOnly) return;
-    if (actorRole !== "SUPER_ADMIN" && platformOnlySet.has(permission)) {
-      toast.error("Only Super Admin can assign this permission");
+    if (isLockedForActor(permission)) {
+      toast.error("Only the organization admin can assign this permission");
       return;
     }
 
@@ -254,8 +262,7 @@ export function RolePermissionsTab({ actorRole }: RolePermissionsTabProps) {
                     <AccordionContent className="pb-3">
                       <div className="grid gap-2 sm:grid-cols-2">
                         {visiblePermissions.map((permission) => {
-                          const platformLocked =
-                            platformOnlySet.has(permission) && actorRole !== "SUPER_ADMIN";
+                          const platformLocked = isLockedForActor(permission);
                           return (
                             <div key={permission} className="flex items-start gap-2">
                               <Checkbox

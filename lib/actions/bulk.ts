@@ -16,6 +16,7 @@ import { resolveInventoryUnit } from "@/lib/utils/bulk-import";
 import { updateMenuItem } from "@/lib/actions/menu";
 import type { MenuItemOptionGroupInput } from "@/lib/actions/menu";
 import { getSessionOrganizationId } from "@/lib/actions/organization";
+import { requireCurrentOrganizationId } from "@/lib/permissions/require";
 import {
   resolveBranchRefsFromList,
   validateMenuItemBranchScope,
@@ -155,11 +156,13 @@ export async function bulkCreateMenuItems(items: BulkMenuItemInput[]) {
       });
     }
 
+    const menuOrgId = orgId ?? (await requireCurrentOrganizationId());
     let created = 0;
     await db.$transaction(async (tx) => {
       for (const item of prepared) {
         await tx.menuItem.create({
           data: {
+            organizationId: menuOrgId,
             name: item.name,
             sku: item.sku,
             categoryId: item.categoryId,
@@ -741,8 +744,10 @@ export async function bulkCreateCategories(items: BulkCategoryInput[]) {
       return { success: false, error: "All categories already exist" };
     }
 
+    const categoryOrgId = await requireCurrentOrganizationId();
     const result = await db.category.createMany({
       data: newItems.map((item) => ({
+        organizationId: categoryOrgId,
         name: item.name.trim(),
         description: item.description?.trim(),
         isActive: true,
@@ -795,8 +800,10 @@ export async function bulkCreateSuppliers(items: BulkSupplierInput[]) {
       return { success: false, error: "All supplier codes already exist" };
     }
 
+    const supplierOrgId = await requireCurrentOrganizationId();
     const result = await db.supplier.createMany({
       data: newItems.map((item) => ({
+        organizationId: supplierOrgId,
         name: item.name.trim(),
         code: item.code,
         contactName: item.contactName?.trim(),

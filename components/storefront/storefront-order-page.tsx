@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import type { PublicStoreConfig } from "@/lib/storefront/config";
 import { StorefrontChrome } from "@/components/storefront/storefront-chrome";
+import { useStoreHref } from "@/components/storefront/store-base-path";
 
 type Props = {
   organizationId: string;
@@ -13,6 +14,7 @@ type Props = {
 };
 
 export function StorefrontOrderPage({ organizationId, orderNumber }: Props) {
+  const toStore = useStoreHref();
   const searchParams = useSearchParams();
   const phone = searchParams.get("phone") || "";
   const paystack = searchParams.get("paystack") === "1";
@@ -75,9 +77,9 @@ export function StorefrontOrderPage({ organizationId, orderNumber }: Props) {
   }
 
   const primary = String(config.theme?.primary || "#0066FF");
-  const trackHref = `/track?orderNumber=${encodeURIComponent(orderNumber)}${
+  const trackHref = toStore(`/track?orderNumber=${encodeURIComponent(orderNumber)}${
     phone ? `&phone=${encodeURIComponent(phone)}` : ""
-  }`;
+  }`);
 
   return (
     <StorefrontChrome config={config}>
@@ -114,7 +116,7 @@ export function StorefrontOrderPage({ organizationId, orderNumber }: Props) {
           >
             Track this order
           </Link>
-          <Link href="/" className="text-sm font-medium text-slate-600 underline">
+          <Link href={toStore("/")} className="text-sm font-medium text-slate-600 underline">
             Back to menu
           </Link>
         </div>

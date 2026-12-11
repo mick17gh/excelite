@@ -845,6 +845,7 @@ export async function createSupplier(input: CreateSupplierInput) {
 
     const supplier = await db.supplier.create({
       data: {
+        organizationId: auth.ctx.organizationId,
         name: input.name,
         code: input.code,
         contactName: input.contactName,

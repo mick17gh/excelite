@@ -1,5 +1,6 @@
 import { Role } from '@/lib/generated/prisma/client';
 import { db } from '@/lib/db';
+import { getTenantState } from '@/lib/tenant/context';
 import { createHash } from 'crypto';
 import type { QueryTemplate, QueryParams, QueryResult, PrismaQueryConfig } from '../types';
 import { QUERY_TEMPLATES, getTemplateById } from './query-templates';
@@ -68,7 +69,11 @@ export class SafeQueryBuilder {
     const scopedParams = this.applyBranchScope(params, user);
 
     // 3. Check cache
-    const cacheKey = this.generateCacheKey(templateId, scopedParams, user);
+    const tenant = await getTenantState();
+    if (tenant.mode !== 'tenant') {
+      throw new QueryBuilderError('No organization context', 'UNAUTHORIZED');
+    }
+    const cacheKey = this.generateCacheKey(templateId, scopedParams, user, tenant.organizationId);
     if (!options.skipCache) {
       const cached = this.getFromCache(cacheKey, template.cacheTTL);
       if (cached) {
@@ -232,9 +237,11 @@ export class SafeQueryBuilder {
   private generateCacheKey(
     templateId: string,
     params: QueryParams,
-    user: UserContext
+    user: UserContext,
+    organizationId: string
   ): string {
     const keyData = JSON.stringify({
+      organizationId,
       templateId,
       params,
       branchId: user.branchId,

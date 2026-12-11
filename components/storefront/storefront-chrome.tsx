@@ -6,6 +6,7 @@ import { Clock3, Phone, ShoppingBag } from "lucide-react";
 import type { PublicStoreConfig } from "@/lib/storefront/config";
 import { normalizeWhatsAppDigits } from "@/lib/storefront/whatsapp-order-message";
 import { SERVGO_BRAND } from "@/lib/brand-config";
+import { useStoreHref } from "@/components/storefront/store-base-path";
 
 const DAY_ORDER = [
   "monday",
@@ -42,6 +43,7 @@ export function StorefrontChrome({
   onOpenCart,
   children,
 }: Props) {
+  const toStore = useStoreHref();
   const phone = config.contact.phone?.trim() || null;
   const whatsapp = config.contact.whatsapp?.trim() || null;
   const waDigits = whatsapp ? normalizeWhatsAppDigits(whatsapp) : "";
@@ -51,7 +53,7 @@ export function StorefrontChrome({
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_rgba(0,102,255,0.08),_transparent_55%),linear-gradient(180deg,#F8FAFC_0%,#ffffff_45%)] text-[#001F5C]">
       <header className="sticky top-0 z-40 border-b border-[#001F5C]/8 bg-white/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-          <Link href="/" className="flex min-w-0 items-center gap-3">
+          <Link href={toStore("/")} className="flex min-w-0 items-center gap-3">
             {config.store.logoUrl ? (
               <Image
                 src={config.store.logoUrl}
@@ -82,7 +84,7 @@ export function StorefrontChrome({
 
           <div className="flex items-center gap-2">
             <Link
-              href="/track"
+              href={toStore("/track")}
               className="hidden rounded-full border border-[#001F5C]/10 px-3 py-1.5 text-xs font-semibold text-[#001F5C] hover:border-[#0066FF]/40 hover:bg-[#0066FF]/5 sm:inline-flex"
             >
               Track order
@@ -121,7 +123,7 @@ export function StorefrontChrome({
               </p>
             ) : null}
             <Link
-              href="/track"
+              href={toStore("/track")}
               className="mt-4 inline-block text-sm font-semibold text-[#0052CC] hover:text-[#001F5C]"
             >
               Track your order →

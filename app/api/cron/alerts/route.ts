@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runAlertChecks, sendAlertNotifications } from "@/lib/services/alert-checker";
+import { runAsSystem } from "@/lib/tenant/context";
 
 /**
  * Cron endpoint for running automated alert checks
@@ -30,12 +31,12 @@ export async function GET(request: NextRequest) {
 
     console.log("[Cron/Alerts] Starting alert checks...");
 
-    // Run all alert checks
-    const checkResult = await runAlertChecks();
+    // Run all alert checks (across every organization)
+    const checkResult = await runAsSystem(() => runAlertChecks());
     console.log("[Cron/Alerts] Alert checks complete:", checkResult);
 
     // Send email notifications for critical alerts
-    const notifyResult = await sendAlertNotifications();
+    const notifyResult = await runAsSystem(() => sendAlertNotifications());
     console.log("[Cron/Alerts] Notifications sent:", notifyResult);
 
     return NextResponse.json({

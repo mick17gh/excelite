@@ -10,8 +10,10 @@ import {
   Role,
 } from "@/lib/generated/prisma/client";
 import { normalizeBusinessMode } from "@/lib/business-mode";
-import { auth } from "@/lib/auth";
-import { requirePermission } from "@/lib/permissions/require";
+import { getCurrentOrganizationId, requirePermission } from "@/lib/permissions/require";
+import { getPlatformActor, requirePlatformAdmin } from "@/lib/tenant/platform-auth";
+import { runAsSystem } from "@/lib/tenant/context";
+import { isValidStoreSlug } from "@/lib/tenant/host";
 import { hasFeature, TIER_CONFIG } from "@/lib/tier-config";
 import { normalizeTemplateId, STOREFRONT_TEMPLATES } from "@/lib/storefront/templates";
 import { buildPublicStoreConfig, getOrganizationForStorefront, type PublicStoreConfig } from "@/lib/storefront/config";
@@ -23,7 +25,6 @@ import {
 } from "@/lib/storefront/banners";
 import { normalizeStorefrontUrl } from "@/lib/storefront/url";
 import { setTableServiceBranches } from "@/lib/features/table-management";
-import { headers } from "next/headers";
 
 function isDynamicServerUsageError(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
@@ -75,71 +76,33 @@ export interface UpdateOrganizationInput {
   tableManagementEnabled?: boolean;
 }
 
-/** Resolves org from user.organizationId, else branch/warehouse; may backfill user.organizationId. */
+/** Org the signed-in user is acting in (SUPER_ADMIN: the org they entered). */
 export const getSessionOrganizationId = cache(async (): Promise<string | null> => {
-  let session;
   try {
-    session = await auth.api.getSession({ headers: await headers() });
+    return await getCurrentOrganizationId();
   } catch (error) {
     if (isDynamicServerUsageError(error)) return null;
     throw error;
   }
-  if (!session?.user?.id) return null;
-
-  const user = await db.user.findUnique({
-    where: { id: session.user.id },
-    select: { organizationId: true, branchId: true, assignedWarehouseId: true },
-  });
-  if (!user) return null;
-
-  if (user.organizationId) return user.organizationId;
-
-  let resolved: string | null = null;
-  if (user.branchId) {
-    const homeBranch = await db.branch.findUnique({
-      where: { id: user.branchId },
-      select: { organizationId: true },
-    });
-    resolved = homeBranch?.organizationId ?? null;
-  }
-  if (!resolved && user.assignedWarehouseId) {
-    const warehouse = await db.warehouse.findUnique({
-      where: { id: user.assignedWarehouseId },
-      select: { organizationId: true },
-    });
-    resolved = warehouse?.organizationId ?? null;
-  }
-
-  if (!resolved) {
-    const orgs = await db.organization.findMany({
-      select: { id: true },
-      take: 2,
-      orderBy: { createdAt: "asc" },
-    });
-    if (orgs.length === 1) {
-      resolved = orgs[0].id;
-    }
-  }
-
-  if (resolved) {
-    await db.user.update({
-      where: { id: session.user.id },
-      data: { organizationId: resolved },
-    });
-  }
-
-  return resolved;
 });
 
 export async function getOrganization(id?: string) {
   try {
-    const orgId = id ?? (await getSessionOrganizationId());
-    if (!orgId) return { data: null };
+    const sessionOrgId = await getSessionOrganizationId();
+    if (!sessionOrgId) return { data: null };
+    if (id && id !== sessionOrgId) return { data: null };
+    const orgId = sessionOrgId;
 
     const org = await db.organization.findFirst({
       where: { id: orgId },
       include: {
-        _count: { select: { users: true, branches: true, warehouses: true } },
+        _count: {
+          select: {
+            users: { where: { deletedAt: null, role: { not: "SUPER_ADMIN" } } },
+            branches: true,
+            warehouses: true,
+          },
+        },
         subscription: {
           include: {
             payments: { orderBy: { createdAt: "desc" }, take: 10 },
@@ -383,6 +346,13 @@ export async function updateOrganizationPosPolicies(input: {
 
 export async function updateOrganization(input: UpdateOrganizationInput) {
   try {
+    const platform = await getPlatformActor();
+    if (!platform) {
+      const editAuth = await requirePermission("organization:edit");
+      if (!editAuth.ok) return { error: editAuth.error };
+      if (input.id !== editAuth.ctx.organizationId) return { error: "Organization not found" };
+    }
+
     const existingOrg = await db.organization.findUnique({
       where: { id: input.id },
       select: {
@@ -397,26 +367,38 @@ export async function updateOrganization(input: UpdateOrganizationInput) {
       return { error: "Organization not found" };
     }
 
-    // Check if user is trying to change tier
-    if (input.tier !== undefined) {
-      const tierAuth = await requirePermission("subscriptions:manage");
-      if (!tierAuth.ok) {
-        return { error: "You don't have permission to change subscription tiers" };
-      }
+    if (input.tier !== undefined && !platform) {
+      return { error: "You don't have permission to change subscription tiers" };
     }
 
-    if (input.storefrontPlatformEnabled !== undefined) {
-      const platformAuth = await requirePermission("subscriptions:manage");
-      if (!platformAuth.ok) {
-        return { error: "You don't have permission to enable storefront for organizations" };
-      }
+    if (input.storefrontPlatformEnabled !== undefined && !platform) {
+      return { error: "You don't have permission to enable storefront for organizations" };
     }
 
-    if (input.businessMode !== undefined) {
-      const modeAuth = await requirePermission("subscriptions:manage");
-      if (!modeAuth.ok) {
-        return { error: "You don't have permission to change organization business mode" };
+    if (input.businessMode !== undefined && !platform) {
+      return { error: "You don't have permission to change organization business mode" };
+    }
+
+    if (
+      !platform &&
+      (input.maxBranches !== undefined || input.maxUsers !== undefined || input.maxMenuItems !== undefined)
+    ) {
+      return { error: "You don't have permission to change plan limits" };
+    }
+
+    if (input.storeSlug !== undefined && input.storeSlug !== null) {
+      const slug = input.storeSlug.trim().toLowerCase();
+      if (slug && !isValidStoreSlug(slug)) {
+        return { error: "Store slug can only use lowercase letters, numbers and dashes" };
       }
+      if (slug) {
+        const taken = await db.organization.findFirst({
+          where: { storeSlug: slug, NOT: { id: input.id } },
+          select: { id: true },
+        });
+        if (taken) return { error: "That store link is already taken" };
+      }
+      input.storeSlug = slug || null;
     }
 
     const data: Record<string, unknown> = {};
@@ -565,6 +547,10 @@ export async function updateOrganization(input: UpdateOrganizationInput) {
 }
 
 export async function getOnlineStoreSettings(organizationId: string) {
+  const auth = await requirePermission("organization:view");
+  if (!auth.ok) return { error: auth.error };
+  if (organizationId !== auth.ctx.organizationId) return { error: "Organization not found" };
+
   const org = await db.organization.findUnique({
     where: { id: organizationId },
   });
@@ -606,6 +592,10 @@ export async function getOnlineStoreSettings(organizationId: string) {
 }
 
 export async function generateStorefrontConfig(organizationId: string) {
+  const auth = await requirePermission("organization:view");
+  if (!auth.ok) return { error: auth.error };
+  if (organizationId !== auth.ctx.organizationId) return { error: "Organization not found" };
+
   const org = await getOrganizationForStorefront(organizationId);
   if (!org) return { error: "Organization not found" };
   const apiBaseUrl = (process.env.NEXT_PUBLIC_SERVSTACK_API_URL || "").replace(/\/$/, "");
@@ -615,7 +605,7 @@ export async function generateStorefrontConfig(organizationId: string) {
         menu: `${apiBaseUrl}/api/public/store/${organizationId}/menu`,
         branches: `${apiBaseUrl}/api/public/store/${organizationId}/branches`,
         orders: `${apiBaseUrl}/api/public/store/${organizationId}/orders`,
-        trackOrder: `${apiBaseUrl}/api/public/orders/{orderNumber}/track?phone={phone}`,
+        trackOrder: `${apiBaseUrl}/api/public/orders/{orderNumber}/track?phone={phone}&organizationId=${org.id}`,
       }
     : null;
   const canonical = buildPublicStoreConfig(org);
@@ -651,6 +641,9 @@ export type StorefrontConfigBundle = {
 
 export async function createOrganization(name: string, tier: SubscriptionTier = "FREE") {
   try {
+    const platform = await requirePlatformAdmin();
+    if (!platform.ok) return { error: platform.error };
+
     const tierLimits = TIER_CONFIG[tier];
     const org = await db.organization.create({
       data: {
@@ -673,6 +666,12 @@ export async function createOrganization(name: string, tier: SubscriptionTier = 
 
 export async function getSubscriptionPayments(organizationId: string) {
   try {
+    const platform = await getPlatformActor();
+    if (!platform) {
+      const auth = await requirePermission("subscriptions:view");
+      if (!auth.ok || auth.ctx.organizationId !== organizationId) return { data: [] };
+    }
+
     const subscription = await db.subscription.findUnique({
       where: { organizationId },
       include: {
@@ -702,12 +701,12 @@ export async function getSubscriptionPayments(organizationId: string) {
 
 export async function getAllOrganizations() {
   try {
-    const auth = await requirePermission("subscriptions:manage");
-    if (!auth.ok) {
+    const platform = await requirePlatformAdmin();
+    if (!platform.ok) {
       return { error: "You don't have permission to view all organizations" };
     }
 
-    const organizations = await db.organization.findMany({
+    const organizations = await runAsSystem(() => db.organization.findMany({
       include: {
         _count: { 
           select: { 
@@ -727,7 +726,7 @@ export async function getAllOrganizations() {
         },
       },
       orderBy: { createdAt: "desc" },
-    });
+    }));
 
     return {
       data: organizations.map((org) => ({

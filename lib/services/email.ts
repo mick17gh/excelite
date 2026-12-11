@@ -161,15 +161,34 @@ If you didn't expect this invitation, you can safely ignore this email.
 export async function sendPasswordResetEmail(
   email: string,
   name: string,
-  resetUrl: string
+  resetUrl: string,
+  { invite = false }: { invite?: boolean } = {}
 ): Promise<boolean> {
+  const copy = invite
+    ? {
+        title: `Welcome to ${SERVGO_BRAND.name}`,
+        heading: `👋 Welcome to ${SERVGO_BRAND.name}`,
+        intro: `Your ${SERVGO_BRAND.name} account has been created. Click the button below to set your password and sign in.`,
+        button: "Set Password",
+        footnote: "This link will expire in 1 hour. If it expires, ask your administrator to resend the invite.",
+        subject: `Welcome to ${SERVGO_BRAND.name} - set your password`,
+      }
+    : {
+        title: "Reset Your Password",
+        heading: "🔐 Reset Your Password",
+        intro: `We received a request to reset your password for your ${SERVGO_BRAND.name} account. Click the button below to create a new password.`,
+        button: "Reset Password",
+        footnote: "This link will expire in 1 hour. If you didn't request a password reset, you can safely ignore this email.",
+        subject: `Reset your ${SERVGO_BRAND.name} password`,
+      };
+
   const html = `
 <!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Reset Your Password</title>
+  <title>${copy.title}</title>
 </head>
 <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f4f5;">
   <table role="presentation" style="width: 100%; border-collapse: collapse;">
@@ -180,7 +199,7 @@ export async function sendPasswordResetEmail(
           <tr>
             <td style="padding: 40px 40px 20px; text-align: center; background: linear-gradient(135deg, #10b981 0%, #059669 100%); border-radius: 12px 12px 0 0;">
               <h1 style="margin: 0; color: #ffffff; font-size: 28px; font-weight: 700;">
-                🔐 Reset Your Password
+                ${copy.heading}
               </h1>
             </td>
           </tr>
@@ -192,7 +211,7 @@ export async function sendPasswordResetEmail(
                 Hi ${name},
               </p>
               <p style="margin: 0 0 20px; color: #374151; font-size: 16px; line-height: 1.6;">
-                We received a request to reset your password for your ServGo account. Click the button below to create a new password.
+                ${copy.intro}
               </p>
               
               <!-- CTA Button -->
@@ -200,7 +219,7 @@ export async function sendPasswordResetEmail(
                 <tr>
                   <td align="center">
                     <a href="${resetUrl}" style="display: inline-block; padding: 16px 32px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff; text-decoration: none; font-size: 16px; font-weight: 600; border-radius: 8px; box-shadow: 0 4px 6px rgba(16, 185, 129, 0.3);">
-                      Reset Password
+                      ${copy.button}
                     </a>
                   </td>
                 </tr>
@@ -216,7 +235,7 @@ export async function sendPasswordResetEmail(
               <hr style="margin: 30px 0; border: none; border-top: 1px solid #e5e7eb;">
               
               <p style="margin: 0; color: #9ca3af; font-size: 13px; line-height: 1.6;">
-                This link will expire in 1 hour. If you didn't request a password reset, you can safely ignore this email.
+                ${copy.footnote}
               </p>
             </td>
           </tr>
@@ -238,22 +257,20 @@ export async function sendPasswordResetEmail(
   `;
 
   const text = `
-Reset Your Password
+${copy.title}
 
 Hi ${name},
 
-We received a request to reset your password for your ServGo account.
+${copy.intro}
 
-Reset your password here: ${resetUrl}
+${copy.button}: ${resetUrl}
 
-This link will expire in 1 hour.
-
-If you didn't request a password reset, you can safely ignore this email.
+${copy.footnote}
   `;
 
   return sendEmail({
     to: email,
-    subject: "Reset your ServGo password",
+    subject: copy.subject,
     html,
     text,
   });

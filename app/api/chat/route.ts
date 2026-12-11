@@ -6,6 +6,8 @@ import { chatService } from '@/lib/ai';
 import type { LLMProvider, SelectionMode, LLMMessage } from '@/lib/ai/types';
 import { db } from '@/lib/db';
 import { hasFeature } from '@/lib/tier-config';
+import { resolveOrganizationIdForSession } from '@/lib/permissions/require';
+import { runWithTenant } from '@/lib/tenant/context';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -27,22 +29,26 @@ export async function POST(request: NextRequest) {
     });
 
     if (!session?.user) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      );
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const user = session.user;
     const userRole = (user.role as Role) || Role.BRANCH_MANAGER;
 
     // Enforce tier-level access for AI assistant at API layer.
-    const org = await db.organization.findFirst({ select: { tier: true } });
-    const orgTier: SubscriptionTier = org?.tier || "FREE";
-    if (!hasFeature(orgTier, "aiAssistant", userRole)) {
+    const organizationId = await resolveOrganizationIdForSession(user.id);
+    if (!organizationId) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    const org = await db.organization.findUnique({
+      where: { id: organizationId },
+      select: { tier: true },
+    });
+    const orgTier: SubscriptionTier = org?.tier || 'FREE';
+    if (!hasFeature(orgTier, 'aiAssistant', userRole)) {
       return NextResponse.json(
         { error: 'AI Assistant is not available on your current plan' },
-        { status: 403 }
+        { status: 403 },
       );
     }
 
@@ -52,14 +58,14 @@ export async function POST(request: NextRequest) {
     if (!body.message || typeof body.message !== 'string') {
       return NextResponse.json(
         { error: 'Message is required' },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     if (body.message.length > 2000) {
       return NextResponse.json(
         { error: 'Message too long (max 2000 characters)' },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -81,38 +87,45 @@ export async function POST(request: NextRequest) {
     if (body.stream) {
       const encoder = new TextEncoder();
       const stream = new ReadableStream({
-        async start(controller) {
-          try {
-            const generator = chatService.streamMessage(chatRequest);
-            let finalResponse;
+        start(controller) {
+          return runWithTenant(organizationId, async () => {
+            try {
+              const generator = chatService.streamMessage(chatRequest);
+              let finalResponse;
 
-            for await (const chunk of generator) {
-              if (typeof chunk === 'string') {
-                controller.enqueue(
-                  encoder.encode(`data: ${JSON.stringify({ content: chunk })}\n\n`)
-                );
-              } else {
-                finalResponse = chunk;
+              for await (const chunk of generator) {
+                if (typeof chunk === 'string') {
+                  controller.enqueue(
+                    encoder.encode(
+                      `data: ${JSON.stringify({ content: chunk })}\n\n`,
+                    ),
+                  );
+                } else {
+                  finalResponse = chunk;
+                }
               }
-            }
 
-            // Send final metadata
-            if (finalResponse) {
+              // Send final metadata
+              if (finalResponse) {
+                controller.enqueue(
+                  encoder.encode(
+                    `data: ${JSON.stringify({ done: true, metadata: finalResponse })}\n\n`,
+                  ),
+                );
+              }
+
+              controller.close();
+            } catch (error) {
+              const errorMessage =
+                error instanceof Error ? error.message : 'Unknown error';
               controller.enqueue(
                 encoder.encode(
-                  `data: ${JSON.stringify({ done: true, metadata: finalResponse })}\n\n`
-                )
+                  `data: ${JSON.stringify({ error: errorMessage })}\n\n`,
+                ),
               );
+              controller.close();
             }
-
-            controller.close();
-          } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-            controller.enqueue(
-              encoder.encode(`data: ${JSON.stringify({ error: errorMessage })}\n\n`)
-            );
-            controller.close();
-          }
+          });
         },
       });
 
@@ -126,7 +139,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Non-streaming response
-    const response = await chatService.processMessage(chatRequest);
+    const response = await runWithTenant(organizationId, () =>
+      chatService.processMessage(chatRequest),
+    );
 
     return NextResponse.json({
       success: true,
@@ -146,7 +161,7 @@ export async function POST(request: NextRequest) {
       {
         error: error instanceof Error ? error.message : 'Internal server error',
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -154,6 +169,6 @@ export async function POST(request: NextRequest) {
 export async function GET() {
   return NextResponse.json(
     { error: 'Method not allowed. Use POST.' },
-    { status: 405 }
+    { status: 405 },
   );
 }

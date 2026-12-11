@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
 
     if (!session) {
       // Try to find existing customer by phone
-      const customer = await db.customer.findUnique({ where: { phone: phoneNumber } });
+      const customer = await db.customer.findFirst({ where: { phone: phoneNumber } });
 
       session = await db.whatsAppSession.create({
         data: {

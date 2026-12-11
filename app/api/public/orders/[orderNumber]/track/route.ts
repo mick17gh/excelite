@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { takeRateLimitToken } from "@/lib/storefront/rate-limit";
+import { getOrganizationForStorefront } from "@/lib/storefront/config";
+import { runWithTenant } from "@/lib/tenant/context";
 
 function normalizeTrackPhone(raw: string | null | undefined): string {
   if (!raw) return "";
@@ -17,17 +19,26 @@ export async function GET(req: NextRequest, context: { params: Promise<{ orderNu
   if (!limiter.allowed) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
 
   const { orderNumber } = await context.params;
-  const phone = new URL(req.url).searchParams.get("phone");
+  const searchParams = new URL(req.url).searchParams;
+  const phone = searchParams.get("phone");
+  const organizationId = searchParams.get("organizationId");
   if (!phone) {
     return NextResponse.json({ error: "phone is required" }, { status: 400 });
   }
+  if (!organizationId) {
+    return NextResponse.json({ error: "organizationId is required" }, { status: 400 });
+  }
+  const org = await getOrganizationForStorefront(organizationId);
+  if (!org) return NextResponse.json({ error: "Order not found" }, { status: 404 });
 
-  const order = await db.order.findUnique({
-    where: { orderNumber },
-    include: {
-      branch: { select: { id: true, name: true } },
-    },
-  });
+  const order = await runWithTenant(organizationId, () =>
+    db.order.findUnique({
+      where: { orderNumber },
+      include: {
+        branch: { select: { id: true, name: true } },
+      },
+    }),
+  );
   if (!order) return NextResponse.json({ error: "Order not found" }, { status: 404 });
 
   const expectedPhoneRaw = order.deliveryPhone || "";

@@ -4,13 +4,17 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { Role } from "@/lib/generated/prisma/client";
 import bcrypt from "bcryptjs";
-import { resolveOrganizationIdForUser } from "@/lib/users/organization-link";
-import { requirePermission } from "@/lib/permissions/require";
+import {
+  assertBranchInOrg,
+  requirePermission,
+  type PermissionContext,
+} from "@/lib/permissions/require";
 import {
   decodeCredentialPassword,
   encodeCredentialPassword,
   isValidFourDigitPin,
 } from "@/lib/auth/credential-password";
+import { canAssignRole, canEditUserWithRole, PLATFORM_ROLE } from "@/lib/tenant/roles";
 
 export interface PaginationParams {
   page?: number;
@@ -54,17 +58,59 @@ export interface UpdateUserInput {
   isActive?: boolean;
 }
 
+const ROLE_ASSIGN_ERROR = "You can't assign that role";
+const ROLE_EDIT_ERROR = "You can't edit a user with that role";
+
+async function assertWarehouseInOrg(
+  ctx: Pick<PermissionContext, "organizationId">,
+  warehouseId: string | null | undefined,
+): Promise<string | null> {
+  if (!warehouseId) return null;
+  const warehouse = await db.warehouse.findFirst({
+    where: { id: warehouseId, organizationId: ctx.organizationId },
+    select: { id: true },
+  });
+  return warehouse ? null : "Warehouse not found";
+}
+
+/** User in the caller's organization (platform staff are never returned). */
+async function findOrgUser(ctx: PermissionContext, id: string) {
+  return db.user.findFirst({
+    where: { id, organizationId: ctx.organizationId, role: { not: PLATFORM_ROLE } },
+    select: { id: true, role: true, pinHash: true, branchId: true, assignedWarehouseId: true },
+  });
+}
+
 export async function createUser(input: CreateUserInput) {
   try {
     const auth = await requirePermission("users:create");
     if (!auth.ok) return { success: false, error: auth.error };
 
-    if (auth.ctx.user.role !== "SUPER_ADMIN" && input.role === "SUPER_ADMIN") {
-      return {
-        success: false,
-        error: "Only Super Admin can create users with the Super Admin role",
-      };
+    if (!canAssignRole(auth.ctx.user.role, input.role)) {
+      return { success: false, error: ROLE_ASSIGN_ERROR };
     }
+
+    const [org, seatsUsed] = await Promise.all([
+      db.organization.findUnique({
+        where: { id: auth.ctx.organizationId },
+        select: { maxUsers: true },
+      }),
+      db.user.count({
+        where: {
+          organizationId: auth.ctx.organizationId,
+          deletedAt: null,
+          role: { not: PLATFORM_ROLE },
+        },
+      }),
+    ]);
+    if (org && seatsUsed >= org.maxUsers) {
+      return { success: false, error: `User limit reached (${seatsUsed}/${org.maxUsers})` };
+    }
+
+    const branchError = await assertBranchInOrg(auth.ctx, input.branchId);
+    if (branchError) return { success: false, error: branchError };
+    const warehouseError = await assertWarehouseInOrg(auth.ctx, input.assignedWarehouseId);
+    if (warehouseError) return { success: false, error: warehouseError };
 
     // Check if email already exists
     const existing = await db.user.findUnique({
@@ -84,11 +130,6 @@ export async function createUser(input: CreateUserInput) {
     const hashedPassword = await bcrypt.hash(input.password, 10);
     const pinHash = pin ? await bcrypt.hash(pin, 10) : null;
 
-    const organizationId = await resolveOrganizationIdForUser({
-      branchId: input.branchId,
-      assignedWarehouseId: input.assignedWarehouseId,
-    });
-
     // Create user
     const user = await db.user.create({
       data: {
@@ -97,7 +138,7 @@ export async function createUser(input: CreateUserInput) {
         role: input.role,
         branchId: input.branchId,
         assignedWarehouseId: input.assignedWarehouseId,
-        organizationId,
+        organizationId: auth.ctx.organizationId,
         phoneNumber: input.phoneNumber,
         pinHash,
         isActive: input.isActive,
@@ -128,47 +169,30 @@ export async function updateUser(input: UpdateUserInput) {
     const auth = await requirePermission("users:edit");
     if (!auth.ok) return { success: false, error: auth.error };
 
-    const existingUser = await db.user.findUnique({
-      where: { id: input.id },
-      select: { role: true },
-    });
+    const existingUser = await findOrgUser(auth.ctx, input.id);
     if (!existingUser) {
       return { success: false, error: "User not found" };
     }
 
-    if (auth.ctx.user.role !== "SUPER_ADMIN") {
-      if (existingUser.role === "SUPER_ADMIN") {
-        return {
-          success: false,
-          error: "Only Super Admin can edit Super Admin users",
-        };
-      }
-      if (input.role === "SUPER_ADMIN") {
-        return {
-          success: false,
-          error: "Only Super Admin can assign the Super Admin role",
-        };
-      }
+    if (!canEditUserWithRole(auth.ctx.user.role, existingUser.role)) {
+      return { success: false, error: ROLE_EDIT_ERROR };
+    }
+    if (input.role !== undefined && !canAssignRole(auth.ctx.user.role, input.role)) {
+      return { success: false, error: ROLE_ASSIGN_ERROR };
     }
 
     const { id, branchId, assignedWarehouseId, pin, clearPin, ...rest } = input;
     const data: Record<string, unknown> = { ...rest };
 
-    if (branchId !== undefined) data.branchId = branchId;
-    if (assignedWarehouseId !== undefined) data.assignedWarehouseId = assignedWarehouseId;
-
-    if (branchId !== undefined || assignedWarehouseId !== undefined) {
-      const existing = await db.user.findUnique({
-        where: { id },
-        select: { branchId: true, assignedWarehouseId: true },
-      });
-      data.organizationId = await resolveOrganizationIdForUser({
-        branchId: (branchId !== undefined ? branchId : existing?.branchId) ?? null,
-        assignedWarehouseId:
-          (assignedWarehouseId !== undefined
-            ? assignedWarehouseId
-            : existing?.assignedWarehouseId) ?? null,
-      });
+    if (branchId !== undefined) {
+      const branchError = await assertBranchInOrg(auth.ctx, branchId);
+      if (branchError) return { success: false, error: branchError };
+      data.branchId = branchId;
+    }
+    if (assignedWarehouseId !== undefined) {
+      const warehouseError = await assertWarehouseInOrg(auth.ctx, assignedWarehouseId);
+      if (warehouseError) return { success: false, error: warehouseError };
+      data.assignedWarehouseId = assignedWarehouseId;
     }
 
     if (pin !== undefined && clearPin) {
@@ -221,6 +245,15 @@ export async function deleteUser(id: string) {
     const auth = await requirePermission("users:delete");
     if (!auth.ok) return { success: false, error: auth.error };
 
+    const existingUser = await findOrgUser(auth.ctx, id);
+    if (!existingUser) return { success: false, error: "User not found" };
+    if (!canEditUserWithRole(auth.ctx.user.role, existingUser.role)) {
+      return { success: false, error: ROLE_EDIT_ERROR };
+    }
+    if (existingUser.id === auth.ctx.user.id) {
+      return { success: false, error: "You can't delete your own account" };
+    }
+
     await db.user.update({
       where: { id },
       data: { deletedAt: new Date(), isActive: false },
@@ -256,7 +289,11 @@ export async function getUsers(
     const pageSize = pagination?.pageSize || 20;
     const skip = (page - 1) * pageSize;
 
-    const where: Record<string, unknown> = { deletedAt: null };
+    const where: Record<string, unknown> = {
+      deletedAt: null,
+      organizationId: auth.ctx.organizationId,
+      role: { not: PLATFORM_ROLE },
+    };
 
     if (pagination?.search?.trim()) {
       const term = pagination.search.trim();
@@ -265,7 +302,7 @@ export async function getUsers(
         { email: { contains: term, mode: "insensitive" } },
       ];
     }
-    if (pagination?.role) {
+    if (pagination?.role && pagination.role !== PLATFORM_ROLE) {
       where.role = pagination.role;
     }
     if (pagination?.isActive !== undefined) {
@@ -315,10 +352,15 @@ export async function getUsers(
 
 export async function getUsersByBranch(branchId: string) {
   try {
+    const auth = await requirePermission("users:view");
+    if (!auth.ok) return { success: false, error: auth.error, data: [] };
+
     const users = await db.user.findMany({
-      where: { 
+      where: {
         deletedAt: null,
         branchId: branchId,
+        organizationId: auth.ctx.organizationId,
+        role: { not: PLATFORM_ROLE },
         isActive: true
       },
       include: {
@@ -353,8 +395,11 @@ export async function getUsersByBranch(branchId: string) {
 
 export async function getUserById(id: string) {
   try {
-    const user = await db.user.findUnique({
-      where: { id },
+    const auth = await requirePermission("users:view");
+    if (!auth.ok) return { success: false, error: auth.error };
+
+    const user = await db.user.findFirst({
+      where: { id, organizationId: auth.ctx.organizationId, role: { not: PLATFORM_ROLE } },
       include: {
         branch: true,
       },
@@ -368,9 +413,17 @@ export async function getUserById(id: string) {
 
 export async function toggleUserActive(id: string) {
   try {
-    const user = await db.user.findUnique({ where: { id } });
+    const auth = await requirePermission("users:edit");
+    if (!auth.ok) return { success: false, error: auth.error };
+
+    const user = await db.user.findFirst({
+      where: { id, organizationId: auth.ctx.organizationId, role: { not: PLATFORM_ROLE } },
+    });
     if (!user) {
       return { success: false, error: "User not found" };
+    }
+    if (!canEditUserWithRole(auth.ctx.user.role, user.role)) {
+      return { success: false, error: ROLE_EDIT_ERROR };
     }
 
     const updated = await db.user.update({
@@ -388,18 +441,23 @@ export async function toggleUserActive(id: string) {
 
 export async function resetUserPassword(id: string, newPassword: string) {
   try {
+    const auth = await requirePermission("users:edit");
+    if (!auth.ok) return { success: false, error: auth.error };
+
+    const user = await findOrgUser(auth.ctx, id);
+    if (!user) return { success: false, error: "User not found" };
+    if (!canEditUserWithRole(auth.ctx.user.role, user.role)) {
+      return { success: false, error: ROLE_EDIT_ERROR };
+    }
+
     const hashedPassword = await bcrypt.hash(newPassword, 10);
-    const user = await db.user.findUnique({
-      where: { id },
-      select: { pinHash: true },
-    });
 
     await db.account.updateMany({
       where: { userId: id, providerId: "credential" },
       data: {
         password: encodeCredentialPassword({
           passwordHash: hashedPassword,
-          pinHash: user?.pinHash ?? null,
+          pinHash: user.pinHash ?? null,
         }),
       },
     });

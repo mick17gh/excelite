@@ -3,7 +3,7 @@ import "server-only";
 import { unstable_noStore as noStore } from "next/cache";
 import { cache } from "react";
 import { Role } from "@/lib/generated/prisma/client";
-import { db } from "@/lib/db";
+import { baseDb as db } from "@/lib/db-base";
 import { DEFAULT_ROLE_PERMISSIONS } from "@/lib/permissions/defaults";
 import { ensureOrgRolePermissionsSeeded } from "@/lib/permissions/seed";
 import {
@@ -12,7 +12,16 @@ import {
   hasPermissionInList,
 } from "@/lib/permissions/check-list";
 import { ROLE_PERMISSION_EMPTY_MARKER } from "@/lib/permissions/constants";
-import { ALL_PERMISSIONS, type Permission } from "@/lib/permissions/types";
+import {
+  ALL_PERMISSIONS,
+  PLATFORM_RESERVED_PERMISSIONS,
+  type Permission,
+} from "@/lib/permissions/types";
+
+/** Org owner: everything except platform-reserved permissions. Not editable via the matrix. */
+export const ORG_OWNER_PERMISSIONS: Permission[] = ALL_PERMISSIONS.filter(
+  (p) => !PLATFORM_RESERVED_PERMISSIONS.includes(p),
+);
 
 function parsePermissionRows(rows: { permission: string }[]): Permission[] {
   if (rows.some((r) => r.permission === ROLE_PERMISSION_EMPTY_MARKER)) {
@@ -31,6 +40,9 @@ export const getEffectivePermissions = cache(
 
     if (role === "SUPER_ADMIN") {
       return ALL_PERMISSIONS;
+    }
+    if (role === "ADMIN") {
+      return ORG_OWNER_PERMISSIONS;
     }
 
     try {

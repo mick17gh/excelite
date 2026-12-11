@@ -147,7 +147,7 @@ export function SettingsContent({
 
   const [user, setUser] = useState<SettingsBootstrapUser | null>(initialUser);
   const canManageTeamPermissions =
-    hasPermission("users:edit") || user?.role === "SUPER_ADMIN";
+    hasPermission("users:edit") || user?.role === "SUPER_ADMIN" || user?.role === "ADMIN";
 
   const organizationTier = initialOrganizationTier;
   const storefrontPlatformEnabled = initialStorefrontPlatformEnabled;
@@ -415,7 +415,7 @@ export function SettingsContent({
                   {user?.branchName || "All Branches"}
                 </Badge>
                 <span className="text-xs text-muted-foreground">
-                  {user?.role === "SUPER_ADMIN" || user?.role === "EXECUTIVE" || user?.role === "OPERATIONS_MANAGER" || user?.role === "AUDITOR"
+                  {user?.role === "SUPER_ADMIN" || user?.role === "ADMIN" || user?.role === "EXECUTIVE" || user?.role === "OPERATIONS_MANAGER" || user?.role === "AUDITOR"
                     ? "You have access to all branches"
                     : `Assigned to ${user?.branchName}`}
                 </span>

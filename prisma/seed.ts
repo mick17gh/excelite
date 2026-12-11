@@ -29,17 +29,18 @@ async function main() {
   await prisma.branch.deleteMany();
   await prisma.organization.deleteMany();
 
-  console.log("👤 Creating admin user...");
-
-  // Create admin user without organization (will go through onboarding)
   const hashedPassword = await bcrypt.hash("pass1234", 10);
 
+  console.log("👤 Creating platform admin...");
+
+  // Platform staff: no organization. Lands on /platform to create and enter client orgs.
   await prisma.user.create({
     data: {
       name: "Mite",
       email: "miteexpressgh@gmail.com",
       emailVerified: true,
       role: "SUPER_ADMIN",
+      organizationId: null,
       isActive: true,
       accounts: {
         create: {
@@ -51,15 +52,52 @@ async function main() {
     },
   });
 
+  console.log("🏪 Creating demo organization...");
+
+  const demoOrg = await prisma.organization.create({
+    data: {
+      name: "Demo Store",
+      storeName: "Demo Store",
+      storeSlug: "demo",
+      maxBranches: 3,
+      maxUsers: 5,
+    },
+  });
+
+  const demoBranch = await prisma.branch.create({
+    data: {
+      name: "Main Branch",
+      code: "MAIN",
+      address: "1 Demo Street",
+      city: "Accra",
+      organizationId: demoOrg.id,
+    },
+  });
+
+  // Client owner: highest role a client organization can hold.
+  await prisma.user.create({
+    data: {
+      name: "Demo Owner",
+      email: "owner@demo.servgo.local",
+      emailVerified: true,
+      role: "ADMIN",
+      organizationId: demoOrg.id,
+      branchId: demoBranch.id,
+      isActive: true,
+      accounts: {
+        create: {
+          accountId: "demo-owner-account",
+          providerId: "credential",
+          password: hashedPassword,
+        },
+      },
+    },
+  });
+
   console.log("✅ Seed completed successfully!");
-  console.log("\n📋 Admin Account Created:");
-  console.log("   Email: miteexpressgh@gmail.com");
-  console.log("   Password: pass1234");
-  console.log("   Role: SUPER_ADMIN");
-  console.log("\n🚀 Next Steps:");
-  console.log("   1. Login with the credentials above");
-  console.log("   2. Complete the onboarding flow");
-  console.log("   3. Set up your organization and first branch");
+  console.log("\n📋 Accounts (password: pass1234):");
+  console.log("   Platform admin: miteexpressgh@gmail.com (SUPER_ADMIN, no org) → /platform");
+  console.log("   Demo owner:     owner@demo.servgo.local (ADMIN, Demo Store) → /dashboard");
 }
 
 main()

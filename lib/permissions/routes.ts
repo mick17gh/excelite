@@ -10,6 +10,7 @@ import {
   Monitor,
   FileBarChart,
   Building2,
+  Receipt,
 } from "lucide-react";
 import type { Role, SubscriptionTier } from "@/lib/generated/prisma/client";
 import { hasFeature, isSuperAdmin, type TierFeatures } from "@/lib/tier-config";
@@ -66,6 +67,7 @@ export const DASHBOARD_NAVIGATION: NavItem[] = [
 
 export const DASHBOARD_BOTTOM_NAVIGATION: NavItem[] = [
   { name: "User Management", href: "/dashboard/users", icon: UserCog, permission: "users:view" },
+  { name: "Billing", href: "/dashboard/billing", icon: Receipt, permission: "billing:view" },
 ];
 
 export const AUTH_ONLY_ROUTE_RULES: Pick<RouteAccessRule, "match">[] = [
@@ -111,6 +113,10 @@ export const ROUTE_ACCESS_RULES: RouteAccessRule[] = [
   {
     match: (p) => p === "/dashboard/settings" || p.startsWith("/dashboard/settings/"),
     permissions: ["settings:view"],
+  },
+  {
+    match: (p) => p === "/dashboard/billing" || p.startsWith("/dashboard/billing/"),
+    permissions: ["billing:view"],
   },
   {
     match: (p) => p.startsWith("/dashboard/"),
@@ -226,4 +232,5 @@ export const MOBILE_MORE_NAV: NavItem[] = [
   },
   { name: "Settings", href: "/dashboard/settings", icon: Settings, permission: "settings:view" },
   { name: "User Management", href: "/dashboard/users", icon: UserCog, permission: "users:view" },
+  { name: "Billing", href: "/dashboard/billing", icon: Receipt, permission: "billing:view" },
 ];

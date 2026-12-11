@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { isPlatformAdminRole } from "@/lib/tenant/roles";
 
 export const metadata = {
   title: "Get Started",
@@ -19,8 +20,14 @@ export default async function OnboardingPage() {
     redirect("/login");
   }
 
-  const org = await db.organization.findFirst();
-  if (org) {
+  const user = await db.user.findUnique({
+    where: { id: session.user.id },
+    select: { role: true, organizationId: true },
+  });
+  if (isPlatformAdminRole(user?.role)) {
+    redirect(user?.organizationId ? "/dashboard" : "/platform");
+  }
+  if (user?.organizationId) {
     redirect("/dashboard");
   }
 

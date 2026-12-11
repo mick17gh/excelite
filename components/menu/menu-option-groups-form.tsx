@@ -21,7 +21,7 @@ import {
 import { Combobox } from "@/components/ui/combobox";
 import { Plus, Trash2, ChevronDown, Layers } from "lucide-react";
 import type { MenuItemOptionGroupInput } from "@/lib/actions/menu";
-import { MAX_OPTION_GROUPS_PER_MENU_ITEM } from "@/lib/menu-selections";
+import { MAX_OPTION_GROUPS_PER_MENU_ITEM } from "@/lib/menu-option-client";
 import { UnitType } from "@/lib/generated/prisma/client";
 import { UNIT_TYPES, UNIT_LABELS } from "@/lib/constants/units";
 

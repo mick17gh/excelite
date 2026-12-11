@@ -2,9 +2,8 @@
 
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import { auth } from "@/lib/auth";
 import { randomBytes } from "crypto";
-import { cookies } from "next/headers";
+import { assertBranchInOrg, requirePermission } from "@/lib/permissions/require";
 
 export type ApiScope = 
   | "menu:read"
@@ -38,15 +37,11 @@ function generateApiKey(): string {
 
 export async function createApiKey(input: CreateApiKeyInput) {
   try {
-    const session = await auth.api.getSession({
-      headers: {
-        cookie: (await cookies()).toString()
-      }
-    });
-    if (!session || !session.user || !session.user.id) {
-      return { success: false, error: "Unauthorized" };
-    }
-    const user = session.user;
+    const auth = await requirePermission("api-keys:manage");
+    if (!auth.ok) return { success: false, error: auth.error };
+
+    const branchError = await assertBranchInOrg(auth.ctx, input.branchId);
+    if (branchError) return { success: false, error: branchError };
 
     const key = generateApiKey();
     const scopesString = input.scopes.join(",");
@@ -56,9 +51,10 @@ export async function createApiKey(input: CreateApiKeyInput) {
         key,
         name: input.name,
         scopes: scopesString,
+        organizationId: auth.ctx.organizationId,
         branchId: input.branchId || null,
         isActive: true,
-        createdBy: user.id,
+        createdBy: auth.ctx.user.id,
       },
     });
 
@@ -72,14 +68,8 @@ export async function createApiKey(input: CreateApiKeyInput) {
 
 export async function updateApiKey(input: UpdateApiKeyInput) {
   try {
-    const session = await auth.api.getSession({
-      headers: {
-        cookie: (await cookies()).toString()
-      }
-    });
-    if (!session || !session.user || !session.user.id) {
-      return { success: false, error: "Unauthorized" };
-    }
+    const auth = await requirePermission("api-keys:manage");
+    if (!auth.ok) return { success: false, error: auth.error };
 
     const updateData: {
       name?: string;
@@ -90,10 +80,12 @@ export async function updateApiKey(input: UpdateApiKeyInput) {
     if (input.scopes) updateData.scopes = input.scopes.join(",");
     if (input.isActive !== undefined) updateData.isActive = input.isActive;
 
-    const apiKey = await db.apiKey.update({
-      where: { id: input.id },
+    const result = await db.apiKey.updateMany({
+      where: { id: input.id, organizationId: auth.ctx.organizationId },
       data: updateData,
     });
+    if (result.count === 0) return { success: false, error: "API key not found" };
+    const apiKey = await db.apiKey.findUnique({ where: { id: input.id } });
 
     revalidatePath("/dashboard/api-keys");
     return { success: true, data: apiKey };
@@ -105,18 +97,13 @@ export async function updateApiKey(input: UpdateApiKeyInput) {
 
 export async function deleteApiKey(id: string) {
   try {
-    const session = await auth.api.getSession({
-      headers: {
-        cookie: (await cookies()).toString()
-      }
-    });
-    if (!session || !session.user || !session.user.id) {
-      return { success: false, error: "Unauthorized" };
-    }
+    const auth = await requirePermission("api-keys:manage");
+    if (!auth.ok) return { success: false, error: auth.error };
 
-    await db.apiKey.delete({
-      where: { id },
+    const result = await db.apiKey.deleteMany({
+      where: { id, organizationId: auth.ctx.organizationId },
     });
+    if (result.count === 0) return { success: false, error: "API key not found" };
 
     revalidatePath("/dashboard/api-keys");
     return { success: true };
@@ -128,8 +115,12 @@ export async function deleteApiKey(id: string) {
 
 export async function getApiKeys(branchId?: string) {
   try {
+    const auth = await requirePermission("api-keys:view");
+    if (!auth.ok) return { success: false, error: auth.error, data: [] };
+
     const apiKeys = await db.apiKey.findMany({
       where: {
+        organizationId: auth.ctx.organizationId,
         ...(branchId && { branchId }),
       },
       include: {
@@ -159,8 +150,11 @@ export async function getApiKeys(branchId?: string) {
 
 export async function getApiKeyById(id: string) {
   try {
-    const apiKey = await db.apiKey.findUnique({
-      where: { id },
+    const auth = await requirePermission("api-keys:view");
+    if (!auth.ok) return { success: false, error: auth.error };
+
+    const apiKey = await db.apiKey.findFirst({
+      where: { id, organizationId: auth.ctx.organizationId },
       include: {
         branch: {
           select: {

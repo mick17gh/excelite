@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { runWithTenant } from "@/lib/tenant/context";
 import { buildPublicStoreConfig, getOrganizationForStorefront, getStorefrontAvailability, isStorefrontEnabledForOrg, resolveAllowedStorefrontOrigins } from "@/lib/storefront/config";
 import { recordStorefrontMetric } from "@/lib/storefront/metrics";
 import { takeRateLimitToken } from "@/lib/storefront/rate-limit";
@@ -19,7 +20,7 @@ export async function OPTIONS(req: NextRequest) {
   return withCors(req, new NextResponse(null, { status: 204 }), []);
 }
 
-export async function GET(req: NextRequest, context: { params: Promise<{ organizationId: string }> }) {
+async function handleGET(req: NextRequest, context: { params: Promise<{ organizationId: string }> }) {
   const ip = req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown";
   const limiter = takeRateLimitToken(`public:config:${ip}`);
   if (!limiter.allowed) {
@@ -98,4 +99,9 @@ export async function GET(req: NextRequest, context: { params: Promise<{ organiz
 
   recordStorefrontMetric("storefront.config.requests", { organizationId, status: 200 });
   return withCors(req, NextResponse.json({ data: config }), allowedOrigins);
+}
+
+export async function GET(req: NextRequest, context: { params: Promise<{ organizationId: string }> }) {
+  const { organizationId } = await context.params;
+  return runWithTenant(organizationId, () => handleGET(req, context));
 }

@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { requireCurrentOrganizationId } from "@/lib/permissions/require";
 import { revalidatePath } from "next/cache";
 
 export interface CreateCustomerInput {
@@ -252,13 +253,17 @@ export async function getCustomerById(id: string) {
 
 export async function createCustomer(input: CreateCustomerInput) {
   try {
-    const existing = await db.customer.findUnique({ where: { phone: input.phone } });
+    const organizationId = await requireCurrentOrganizationId();
+    const existing = await db.customer.findUnique({
+      where: { organizationId_phone: { organizationId, phone: input.phone } },
+    });
     if (existing) {
       return { error: "A customer with this phone number already exists" };
     }
 
     const customer = await db.customer.create({
       data: {
+        organizationId,
         name: input.name,
         phone: input.phone,
         email: input.email || null,

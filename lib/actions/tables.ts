@@ -648,6 +648,8 @@ export async function listBranchWaiters(branchId: string) {
   if (!actor || !actorCan(actor, "tables:manage")) {
     return { error: "Forbidden" };
   }
+  const branch = await db.branch.findFirst({ where: { id: branchId }, select: { id: true } });
+  if (!branch) return { error: "Branch not found" };
   const users = await db.user.findMany({
     where: {
       branchId,

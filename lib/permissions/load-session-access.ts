@@ -13,11 +13,15 @@ import { getEffectivePermissions } from "@/lib/permissions/resolver";
 import type { RouteAccessContext } from "@/lib/permissions/routes";
 import { getPermissionsForRole } from "@/lib/permissions/sync";
 import type { Permission } from "@/lib/permissions/types";
+import { isPlatformAdminRole } from "@/lib/tenant/roles";
 
 export type SessionAccess = {
   userId: string;
   role: Role;
   organizationId: string;
+  organizationName: string;
+  /** Platform staff acting inside a client organization. */
+  isPlatformAdmin: boolean;
   permissions: Permission[];
   accessCtx: RouteAccessContext;
 };
@@ -25,6 +29,9 @@ export type SessionAccess = {
 export type SessionAccessResult =
   | { kind: "unauthenticated" }
   | { kind: "onboarding" }
+  /** Platform staff who haven't entered a client organization. */
+  | { kind: "platform" }
+  | { kind: "suspended"; organizationName: string; reason: string | null }
   | { kind: "ready"; access: SessionAccess };
 
 /** Request-memoized — layout + pages share one session resolve per render. */
@@ -33,14 +40,18 @@ export const resolveSessionAccess = cache(async (): Promise<SessionAccessResult>
   if (!session?.user?.id) return { kind: "unauthenticated" };
 
   const role = (session.user.role as Role) || "STAFF";
+  const isPlatformAdmin = isPlatformAdminRole(role);
   const organizationId = await resolveOrganizationIdForSession(session.user.id);
-  if (!organizationId) return { kind: "onboarding" };
+  if (!organizationId) return { kind: isPlatformAdmin ? "platform" : "onboarding" };
 
   const org = await db.organization.findUnique({
     where: { id: organizationId },
-    select: { id: true, tier: true },
+    select: { id: true, tier: true, name: true, suspendedAt: true, suspendedReason: true },
   });
-  if (!org) return { kind: "onboarding" };
+  if (!org) return { kind: isPlatformAdmin ? "platform" : "onboarding" };
+  if (org.suspendedAt && !isPlatformAdmin) {
+    return { kind: "suspended", organizationName: org.name, reason: org.suspendedReason };
+  }
 
   let permissions: Permission[];
   try {
@@ -58,6 +69,8 @@ export const resolveSessionAccess = cache(async (): Promise<SessionAccessResult>
       userId: session.user.id,
       role,
       organizationId: org.id,
+      organizationName: org.name,
+      isPlatformAdmin,
       permissions,
       accessCtx: {
         permissions,
@@ -81,6 +94,12 @@ export async function requireSessionAccess(): Promise<SessionAccess> {
   }
   if (result.kind === "onboarding") {
     redirect("/onboarding");
+  }
+  if (result.kind === "platform") {
+    redirect("/platform");
+  }
+  if (result.kind === "suspended") {
+    redirect("/suspended");
   }
   return result.access;
 }

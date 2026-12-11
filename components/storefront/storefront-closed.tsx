@@ -7,6 +7,7 @@ import { Phone } from "lucide-react";
 import type { PublicStoreConfig } from "@/lib/storefront/config";
 import { formatDisplayTime, getNextStoreOpen } from "@/lib/storefront/hours";
 import { normalizeWhatsAppDigits } from "@/lib/storefront/whatsapp-order-message";
+import { useStoreHref } from "@/components/storefront/store-base-path";
 
 type Props = {
   config: PublicStoreConfig;
@@ -44,6 +45,7 @@ function CountdownDigit({ value, label }: { value: number; label: string }) {
 }
 
 export function StorefrontClosed({ config }: Props) {
+  const toStore = useStoreHref();
   const phone = config.contact.phone?.trim() || null;
   const whatsapp = config.contact.whatsapp?.trim() || null;
   const waDigits = whatsapp ? normalizeWhatsAppDigits(whatsapp) : "";
@@ -156,7 +158,7 @@ export function StorefrontClosed({ config }: Props) {
 
         <div className="mt-8 flex w-full flex-col gap-3 sm:flex-row sm:justify-center">
           <Link
-            href="/track"
+            href={toStore("/track")}
             className="inline-flex items-center justify-center rounded-full bg-[#0066FF] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#0052CC]"
           >
             Track an order

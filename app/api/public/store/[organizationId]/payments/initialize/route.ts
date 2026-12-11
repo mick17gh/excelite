@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { runWithTenant } from "@/lib/tenant/context";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import {
@@ -25,7 +26,7 @@ function buildPaystackReference(orderNumber: string): string {
   return `PSTK-${orderNumber}-${ts}-${rand}`;
 }
 
-export async function POST(req: NextRequest, context: { params: Promise<{ organizationId: string }> }) {
+async function handlePOST(req: NextRequest, context: { params: Promise<{ organizationId: string }> }) {
   const { organizationId } = await context.params;
   const secret = await getPaystackSecretForOrganization(organizationId);
   if (!secret) {
@@ -150,4 +151,9 @@ export async function POST(req: NextRequest, context: { params: Promise<{ organi
       reference,
     },
   });
+}
+
+export async function POST(req: NextRequest, context: { params: Promise<{ organizationId: string }> }) {
+  const { organizationId } = await context.params;
+  return runWithTenant(organizationId, () => handlePOST(req, context));
 }

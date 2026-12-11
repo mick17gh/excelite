@@ -21,10 +21,5 @@ export async function resolveOrganizationIdForUser(input: {
     if (warehouse?.organizationId) return warehouse.organizationId;
   }
 
-  const orgs = await db.organization.findMany({
-    select: { id: true },
-    take: 2,
-    orderBy: { createdAt: "asc" },
-  });
-  return orgs.length === 1 ? orgs[0].id : null;
+  return null;
 }

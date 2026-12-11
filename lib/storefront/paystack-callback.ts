@@ -1,10 +1,9 @@
 import { resolveAllowedStorefrontOrigins, type PublicStoreConfig } from "@/lib/storefront/config";
+import { buildPaystackCallbackUrl } from "@/lib/storefront/paystack-url";
 
-/** Build Paystack return URL from the current browser/deployment origin. */
-export function buildPaystackCallbackUrl(origin: string, orderNumber: string): string {
-  const base = origin.replace(/\/$/, "");
-  return `${base}/order/${encodeURIComponent(orderNumber)}?paystack=1`;
-}
+export { buildPaystackCallbackUrl };
+
+const ORDER_PATH = /^(?:\/s\/[a-z0-9-]+)?\/order\//;
 
 export function isAllowedPaystackCallbackUrl(
   callbackUrl: string,
@@ -21,7 +20,7 @@ export function isAllowedPaystackCallbackUrl(
   }
 
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
-  if (!parsed.pathname.startsWith("/order/")) return false;
+  if (!ORDER_PATH.test(parsed.pathname)) return false;
 
   const allowed = new Set<string>();
   if (options.requestOrigin) {

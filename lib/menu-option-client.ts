@@ -1,5 +1,8 @@
 /** Pure helpers for POS / dashboard UIs (no DB). Server remains authoritative. */
 
+/** Manager / product policy: max option groups per menu item */
+export const MAX_OPTION_GROUPS_PER_MENU_ITEM = 3;
+
 export function buildConfigurationKey(optionIds: string[]): string {
   if (!optionIds.length) return "";
   return [...new Set(optionIds)].sort().join(",");

@@ -1,15 +1,16 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { requireCurrentOrganizationId } from "@/lib/permissions/require";
 import { revalidatePath } from "next/cache";
 import { UnitType } from "@/lib/generated/prisma/client";
 import { MAX_OPTION_GROUPS_PER_MENU_ITEM } from "@/lib/menu-selections";
 import {
   menuItemVisibilityWhere,
-  resolveOrgBranchIds,
   serializeMenuItemBranchVisibility,
   validateMenuItemBranchScope,
 } from "@/lib/menu/branch-availability";
+import { resolveOrgBranchIds } from "@/lib/menu/branch-availability.server";
 import { isBlockingSalesWhenOutOfStock } from "@/lib/inventory/sales-stock-policy";
 import { filterSellableMenuItemIds } from "@/lib/services/menu-stock-availability";
 
@@ -550,9 +551,12 @@ export async function createMenuItem(input: CreateMenuItemInput) {
       resolvedBranchIds = resolved.ids;
     }
 
+    const organizationId = await requireCurrentOrganizationId();
+    const normalizedSku = input.sku.trim().toUpperCase();
+
     // Check if SKU already exists
     const existing = await db.menuItem.findUnique({
-      where: { sku: input.sku },
+      where: { organizationId_sku: { organizationId, sku: normalizedSku } },
     });
 
     if (existing) {
@@ -572,8 +576,9 @@ export async function createMenuItem(input: CreateMenuItemInput) {
 
     const item = await db.menuItem.create({
       data: {
+        organizationId,
         name: input.name.trim(),
-        sku: input.sku.trim().toUpperCase(),
+        sku: normalizedSku,
         categoryId: input.categoryId,
         price: input.price,
         cost: calculatedCost ?? null,

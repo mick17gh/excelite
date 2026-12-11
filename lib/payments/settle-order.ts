@@ -14,6 +14,7 @@ import {
   validateTenders,
   type PaymentTender,
 } from "@/lib/payments/tenders";
+import { accruePlatformFeeSafely } from "@/lib/platform-fees/accrue";
 
 type OrderWithItems = Awaited<ReturnType<typeof loadOrderForSettlement>>;
 
@@ -296,7 +297,7 @@ export async function settleOrderWithTenders(
       },
     );
 
-    const postWork: Promise<unknown>[] = [];
+    const postWork: Promise<unknown>[] = [accruePlatformFeeSafely(order.id)];
 
     if (order.tableSessionId) {
       postWork.push(
@@ -418,6 +419,7 @@ export async function finalizeOrderFromExistingPayments(
       orderReceivedTime: order.orderReceivedTime || new Date(),
     },
   });
+  await accruePlatformFeeSafely(orderId);
 
   if (alreadyPaid) {
     if (order.tableSessionId) {

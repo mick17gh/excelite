@@ -102,7 +102,7 @@ async function resolveWarehouse(args: ReturnType<typeof parseArgs>) {
     });
   }
   if (args.code) {
-    return prisma.warehouse.findUnique({
+    return prisma.warehouse.findFirst({
       where: { code: args.code },
       select: { id: true, code: true, name: true, organizationId: true },
     });

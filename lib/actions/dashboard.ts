@@ -1,7 +1,6 @@
 "use server";
 
 import { db } from "@/lib/db";
-import { unstable_cache } from "next/cache";
 
 export interface DashboardFilters {
   branchIds?: string[];
@@ -381,23 +380,6 @@ export async function getDashboardDataOptimized(filters: DashboardFilters): Prom
     return { success: false, error: "Failed to load dashboard data" };
   }
 }
-
-/**
- * Cached version of dashboard data for repeated loads
- * Cache is revalidated every 60 seconds
- */
-export const getCachedDashboardData = unstable_cache(
-  async (branchIdsJson: string, startDateStr: string, endDateStr: string) => {
-    const branchIds = branchIdsJson ? JSON.parse(branchIdsJson) : undefined;
-    return getDashboardDataOptimized({
-      branchIds,
-      startDate: new Date(startDateStr),
-      endDate: new Date(endDateStr),
-    });
-  },
-  ["dashboard-data"],
-  { revalidate: 60, tags: ["dashboard"] }
-);
 
 /**
  * Get minimal KPI data for quick dashboard header

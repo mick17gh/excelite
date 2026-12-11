@@ -60,7 +60,7 @@ export function StorefrontTrackPage({ organizationId }: Props) {
     setData(null);
     try {
       const res = await fetch(
-        `/api/public/orders/${encodeURIComponent(nextOrder.trim())}/track?phone=${encodeURIComponent(nextPhone.trim())}`,
+        `/api/public/orders/${encodeURIComponent(nextOrder.trim())}/track?phone=${encodeURIComponent(nextPhone.trim())}&organizationId=${encodeURIComponent(organizationId)}`,
       );
       const json = await res.json();
       if (!res.ok) {

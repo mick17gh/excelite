@@ -10,7 +10,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: auth.error }, { status: 401 });
   }
 
-  const org = await db.organization.findFirst({
+  const org = await db.organization.findUnique({
+    where: { id: auth.organizationId },
     include: {
       _count: { select: { users: true, branches: true, warehouses: true } },
       subscription: { select: { tier: true, status: true, amount: true, currency: true, billingCycle: true, nextBillingDate: true } },
@@ -60,14 +61,14 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
     const { id, name } = body;
 
-    if (!id) {
-      return NextResponse.json({ error: "id is required" }, { status: 400 });
+    if (id && id !== auth.organizationId) {
+      return NextResponse.json({ error: "Organization not found" }, { status: 404 });
     }
 
     const data: Record<string, unknown> = {};
-    if (name) data.name = name;
+    if (typeof name === "string" && name.trim()) data.name = name.trim();
 
-    const org = await db.organization.update({ where: { id }, data });
+    const org = await db.organization.update({ where: { id: auth.organizationId }, data });
 
     return NextResponse.json({ data: { id: org.id, name: org.name, tier: org.tier } });
   } catch (error) {

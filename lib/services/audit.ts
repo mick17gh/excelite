@@ -12,6 +12,8 @@ export interface AuditLogInput {
   oldValues?: Record<string, unknown>;
   newValues?: Record<string, unknown>;
   userId?: string; // Optional - will try to get from session if not provided
+  /** Required when logging outside a tenant scope (platform console, cron). */
+  organizationId?: string;
 }
 
 /**
@@ -48,6 +50,7 @@ export async function createAuditLog(input: AuditLogInput) {
     const auditLog = await db.auditLog.create({
       data: {
         userId,
+        ...(input.organizationId ? { organizationId: input.organizationId } : {}),
         action: input.action,
         entityType: input.entityType,
         entityId: input.entityId,

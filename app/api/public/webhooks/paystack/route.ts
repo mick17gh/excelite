@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getPaystackSecretForOrganization } from "@/lib/storefront/config";
 import { buildPaystackPaymentMetadata } from "@/lib/paystack/payment-metadata";
+import { runWithTenant } from "@/lib/tenant/context";
+import { accruePlatformFeeSafely } from "@/lib/platform-fees/accrue";
 
 function verifyPaystackSignature(body: string, signature: string | null, secret: string): boolean {
   if (!signature) return false;
@@ -32,6 +34,21 @@ export async function POST(req: NextRequest) {
   if (event.event !== "charge.success" || !event.data?.reference) {
     return NextResponse.json({ ok: true });
   }
+
+  // Signature was checked with this organization's secret; only touch its orders.
+  return runWithTenant(organizationId, () => applyChargeSuccess(event.data!));
+}
+
+type PaystackChargeData = {
+  reference?: string;
+  amount?: number;
+  currency?: string;
+  id?: string;
+  paid_at?: string;
+};
+
+async function applyChargeSuccess(data: PaystackChargeData & { reference?: string }) {
+  const event = { data: data as PaystackChargeData & { reference: string } };
 
   const paymentRecord = await db.payment.findUnique({
     where: { reference: event.data.reference },
@@ -77,6 +94,7 @@ export async function POST(req: NextRequest) {
       orderReceivedTime: order.orderReceivedTime || new Date(),
     },
   });
+  await accruePlatformFeeSafely(order.id);
 
   await db.payment.updateMany({
     where: {

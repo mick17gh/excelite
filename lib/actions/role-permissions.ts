@@ -3,7 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { Role } from "@/lib/generated/prisma/client";
 import { db } from "@/lib/db";
-import { clearPermissionsMemo, getEffectivePermissions } from "@/lib/permissions/resolver";
+import {
+  clearPermissionsMemo,
+  getEffectivePermissions,
+  ORG_OWNER_PERMISSIONS,
+} from "@/lib/permissions/resolver";
 import {
   canManageRoleMatrix,
   getPermissionContext,
@@ -18,8 +22,10 @@ import {
   ALL_PERMISSIONS,
   EDITABLE_MATRIX_ROLES,
   PLATFORM_ONLY_PERMISSIONS,
+  PLATFORM_RESERVED_PERMISSIONS,
   type Permission,
 } from "@/lib/permissions/types";
+import { isOrgOwnerRole, isPlatformAdminRole } from "@/lib/tenant/roles";
 import { createAuditLog } from "@/lib/services/audit";
 
 function sanitizePermissionsForActor(
@@ -29,7 +35,10 @@ function sanitizePermissionsForActor(
   const valid = new Set(ALL_PERMISSIONS);
   let filtered = permissions.filter((p) => valid.has(p));
 
-  if (actorRole !== "SUPER_ADMIN") {
+  if (!isPlatformAdminRole(actorRole)) {
+    filtered = filtered.filter((p) => !PLATFORM_RESERVED_PERMISSIONS.includes(p));
+  }
+  if (!isOrgOwnerRole(actorRole)) {
     filtered = filtered.filter((p) => !PLATFORM_ONLY_PERMISSIONS.includes(p));
   }
 
@@ -40,16 +49,16 @@ export async function getOrgRolePermissionMatrix(role: Role) {
   const ctx = await getPermissionContext();
   if (!ctx) return { success: false as const, error: "Unauthorized" };
   if (!canManageRoleMatrix(ctx.user.role)) {
-    return { success: false as const, error: "Only Super Admin can manage role permissions" };
+    return { success: false as const, error: "Only the organization admin can manage role permissions" };
   }
   const auth = { ok: true as const, ctx };
 
-  if (role === "SUPER_ADMIN") {
+  if (role === "SUPER_ADMIN" || role === "ADMIN") {
     return {
       success: true as const,
       data: {
         role,
-        permissions: ALL_PERMISSIONS,
+        permissions: role === "ADMIN" ? ORG_OWNER_PERMISSIONS : ALL_PERMISSIONS,
         readOnly: true,
         source: "code" as const,
       },
@@ -85,12 +94,12 @@ export async function updateOrgRolePermissions(input: {
   const ctx = await getPermissionContext();
   if (!ctx) return { success: false as const, error: "Unauthorized" };
   if (!canManageRoleMatrix(ctx.user.role)) {
-    return { success: false as const, error: "Only Super Admin can manage role permissions" };
+    return { success: false as const, error: "Only the organization admin can manage role permissions" };
   }
   const auth = { ok: true as const, ctx };
 
-  if (input.role === "SUPER_ADMIN") {
-    return { success: false as const, error: "Super Admin permissions cannot be changed" };
+  if (input.role === "SUPER_ADMIN" || input.role === "ADMIN") {
+    return { success: false as const, error: "Admin permissions cannot be changed" };
   }
 
   if (!EDITABLE_MATRIX_ROLES.includes(input.role as (typeof EDITABLE_MATRIX_ROLES)[number])) {
@@ -122,12 +131,12 @@ export async function resetRolePermissionsToDefaults(role: Role) {
   const ctx = await getPermissionContext();
   if (!ctx) return { success: false as const, error: "Unauthorized" };
   if (!canManageRoleMatrix(ctx.user.role)) {
-    return { success: false as const, error: "Only Super Admin can manage role permissions" };
+    return { success: false as const, error: "Only the organization admin can manage role permissions" };
   }
   const auth = { ok: true as const, ctx };
 
-  if (role === "SUPER_ADMIN") {
-    return { success: false as const, error: "Super Admin permissions cannot be reset" };
+  if (role === "SUPER_ADMIN" || role === "ADMIN") {
+    return { success: false as const, error: "Admin permissions cannot be reset" };
   }
 
   if (!EDITABLE_MATRIX_ROLES.includes(role as (typeof EDITABLE_MATRIX_ROLES)[number])) {

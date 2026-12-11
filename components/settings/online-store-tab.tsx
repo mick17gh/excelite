@@ -14,6 +14,8 @@ import { toast } from "sonner";
 import { generateStorefrontConfig, getOnlineStoreSettings, updateOrganization } from "@/lib/actions/organization";
 import type { StoreBanner } from "@/lib/storefront/banners";
 import { StoreBannerManager } from "@/components/settings/store-banner-manager";
+import { StoreDomainCard } from "@/components/settings/store-domain-card";
+import { usePermissionsOptional } from "@/contexts/permissions-context";
 
 const templateOptions = ["classic", "modern", "quick", "marketplace", "minimal"];
 
@@ -23,6 +25,7 @@ type Props = {
 };
 
 export function OnlineStoreTab({ organizationId }: Props) {
+  const canEditDomain = usePermissionsOptional()?.hasPermission("organization:edit") ?? false;
   const [isPending, startTransition] = useTransition();
   const [isLoading, setIsLoading] = useState(true);
   const [banners, setBanners] = useState<StoreBanner[]>([]);
@@ -369,6 +372,8 @@ export function OnlineStoreTab({ organizationId }: Props) {
             </div>
           </div>
         )}
+
+        <StoreDomainCard canEdit={canEditDomain} />
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">

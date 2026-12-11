@@ -9,6 +9,7 @@ import { resolveSessionAccess } from "@/lib/permissions/load-session-access";
 import { enforceRouteAccess } from "@/lib/permissions/page-access";
 import { getRequestPathname } from "@/lib/permissions/request-pathname";
 import { PaystackSetupBanner } from "@/components/dashboard/paystack-setup-banner";
+import { PlatformOrgBanner } from "@/components/platform/platform-org-banner";
 import { SessionIdleGate } from "@/components/session/session-idle-gate";
 import { db } from "@/lib/db";
 import { isPaystackAnyChannelEnabledForOrg } from "@/lib/paystack/credentials";
@@ -27,6 +28,12 @@ export default async function DashboardLayout({
   }
   if (sessionResult.kind === "onboarding") {
     redirect("/onboarding");
+  }
+  if (sessionResult.kind === "platform") {
+    redirect("/platform");
+  }
+  if (sessionResult.kind === "suspended") {
+    redirect("/suspended");
   }
 
   const { role: userRole, permissions, organizationId, accessCtx } =
@@ -82,6 +89,12 @@ export default async function DashboardLayout({
           <div className="flex flex-1 flex-col overflow-hidden relative">
             <div className="absolute inset-0 gradient-mesh pointer-events-none" />
 
+            {sessionResult.access.isPlatformAdmin && (
+              <PlatformOrgBanner
+                organizationId={organizationId}
+                organizationName={sessionResult.access.organizationName}
+              />
+            )}
             <Header
               initialNotifications={initialNotifications}
               initialUnreadCount={initialUnreadCount}

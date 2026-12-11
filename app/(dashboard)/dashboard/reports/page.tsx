@@ -3,7 +3,7 @@ import { DashboardPageSkeleton } from "@/components/dashboard/page-loading-skele
 import { ReportsContent } from "@/components/reports/reports-content";
 import { getBranches } from "@/lib/actions/branches";
 import { isTableManagementEnabled } from "@/lib/features/table-management";
-import { db } from "@/lib/db";
+import { getCurrentOrganizationId } from "@/lib/permissions/require";
 
 export const metadata = {
   title: "Reports",
@@ -32,10 +32,10 @@ export default function ReportsPage() {
 async function ReportsPageData() {
   const [branchesResult, org] = await Promise.all([
     getBranches(),
-    db.organization.findFirst({ select: { id: true } }),
+    getCurrentOrganizationId(),
   ]);
-  const tableManagementEnabled = org?.id
-    ? await isTableManagementEnabled(org.id)
+  const tableManagementEnabled = org
+    ? await isTableManagementEnabled(org)
     : false;
   const branchList = (branchesResult.data || []).map((branch: any) => {
     const { taxRate, ...rest } = branch;

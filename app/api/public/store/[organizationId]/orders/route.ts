@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { runWithTenant } from "@/lib/tenant/context";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { createOrder } from "@/lib/actions/orders";
@@ -48,7 +49,7 @@ function normalizePhone(phone: string): string {
   return phone.replace(/[^\d+]/g, "").trim();
 }
 
-export async function POST(req: NextRequest, context: { params: Promise<{ organizationId: string }> }) {
+async function handlePOST(req: NextRequest, context: { params: Promise<{ organizationId: string }> }) {
   const ip = req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip") || "unknown";
   const limiter = takeRateLimitToken(`public:orders:${ip}`);
   if (!limiter.allowed) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
@@ -126,14 +127,16 @@ export async function POST(req: NextRequest, context: { params: Promise<{ organi
     const normalizedPhone = normalizePhone(data.customerInfo.phone);
     let customerId: string | undefined;
     try {
+      const customerSelect = { id: true, name: true, email: true, address: true, city: true, isActive: true } as const;
       let customer = await db.customer.findUnique({
-        where: { phone: normalizedPhone },
-        select: { id: true, name: true, email: true, address: true, city: true, isActive: true },
+        where: { organizationId_phone: { organizationId, phone: normalizedPhone } },
+        select: customerSelect,
       });
 
       if (!customer) {
         customer = await db.customer.create({
           data: {
+            organizationId,
             name: data.customerInfo.name,
             phone: normalizedPhone,
             email: data.customerInfo.email || null,
@@ -141,7 +144,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ organi
             city: data.deliveryDetails?.city || null,
             isActive: true,
           },
-          select: { id: true, name: true, email: true, address: true, city: true, isActive: true },
+          select: customerSelect,
         });
       } else {
         const nextName = customer.name || data.customerInfo.name;
@@ -164,7 +167,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ organi
               city: nextCity,
               isActive: true,
             },
-            select: { id: true, name: true, email: true, address: true, city: true, isActive: true },
+            select: customerSelect,
           });
         }
       }
@@ -224,4 +227,9 @@ export async function POST(req: NextRequest, context: { params: Promise<{ organi
     console.error("[public orders] Failed to create order:", error);
     return applyCors(req, NextResponse.json({ error: "Failed to create order" }, { status: 500 }), allowedOrigins);
   }
+}
+
+export async function POST(req: NextRequest, context: { params: Promise<{ organizationId: string }> }) {
+  const { organizationId } = await context.params;
+  return runWithTenant(organizationId, () => handlePOST(req, context));
 }

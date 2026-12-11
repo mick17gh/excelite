@@ -33,6 +33,7 @@ import {
   dashboardSectionCardClass,
 } from "@/components/dashboard/dashboard-theme";
 import { cn } from "@/lib/utils";
+import { canEditUserWithRole } from "@/lib/tenant/roles";
 
 interface Branch {
   id: string;
@@ -245,7 +246,7 @@ export function AddUserForm({ open, onOpenChange, branches, warehouses }: AddUse
                     />
                   ))}
                 </div>
-                <p className="text-xs text-muted-foreground">Used for PIN-only login</p>
+                <p className="text-xs text-muted-foreground">Used with email for PIN login</p>
               </div>
             </div>
 
@@ -444,8 +445,7 @@ export function EditUserForm({ open, onOpenChange, user, branches, warehouses }:
 
   if (!user) return null;
 
-  const isSuperAdminUser = user.role === "SUPER_ADMIN";
-  const canEditRole = actorRole === "SUPER_ADMIN" || !isSuperAdminUser;
+  const canEditRole = canEditUserWithRole(actorRole, user.role);
   const roleSelectOptions: Role[] = assignableRoles.includes(user.role as Role)
     ? assignableRoles
     : ([...assignableRoles, user.role as Role] as Role[]);

@@ -52,7 +52,7 @@ export function ChangePinCard() {
   };
 
   const handleClearPin = () => {
-    if (!confirm("Remove your PIN? You will not be able to use PIN-only sign-in until you set a new one.")) {
+    if (!confirm("Remove your PIN? You will not be able to sign in with email + PIN until you set a new one.")) {
       return;
     }
 
@@ -143,7 +143,7 @@ export function ChangePinCard() {
 
         {hasPin ? (
           <div className="space-y-2 pt-2 border-t border-border/60">
-            <p className="text-xs text-muted-foreground">Remove PIN-only sign-in</p>
+            <p className="text-xs text-muted-foreground">Remove email + PIN sign-in</p>
             <PinInput
               idPrefix="clear-pin"
               value={clearPinValue}

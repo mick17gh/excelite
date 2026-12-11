@@ -1,10 +1,7 @@
 import { db } from "@/lib/db";
-import { buildConfigurationKey } from "@/lib/menu-option-client";
+import { buildConfigurationKey, MAX_OPTION_GROUPS_PER_MENU_ITEM } from "@/lib/menu-option-client";
 
-/** Manager / product policy: max option groups per menu item */
-export const MAX_OPTION_GROUPS_PER_MENU_ITEM = 3;
-
-export { buildConfigurationKey };
+export { buildConfigurationKey, MAX_OPTION_GROUPS_PER_MENU_ITEM };
 
 export type ResolvedMenuSelections = {
   configurationKey: string;

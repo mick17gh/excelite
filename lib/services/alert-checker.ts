@@ -521,7 +521,7 @@ export async function sendAlertNotifications(): Promise<{ sent: number }> {
         triggeredAt: { gte: new Date(Date.now() - 60 * 60 * 1000) },
       },
       include: {
-        branch: { select: { name: true } },
+        branch: { select: { name: true, organizationId: true } },
       },
     });
 
@@ -529,22 +529,25 @@ export async function sendAlertNotifications(): Promise<{ sent: number }> {
       return { sent: 0 };
     }
 
-    // Get users who should receive alerts (Executives and Operations Managers)
+    // Org owners, executives, operations managers, and branch managers (platform staff excluded)
     const users = await db.user.findMany({
       where: {
         deletedAt: null,
         isActive: true,
-        role: { in: ["SUPER_ADMIN", "EXECUTIVE", "OPERATIONS_MANAGER", "BRANCH_MANAGER"] },
+        organizationId: { not: null },
+        role: { in: ["ADMIN", "EXECUTIVE", "OPERATIONS_MANAGER", "BRANCH_MANAGER"] },
       },
-      select: { email: true, name: true, role: true, branchId: true },
+      select: { email: true, name: true, role: true, branchId: true, organizationId: true },
     });
 
     let sent = 0;
 
     for (const alert of alerts) {
-      // Filter users based on role and branch
+      const alertOrgId = alert.organizationId ?? alert.branch?.organizationId ?? null;
+      if (!alertOrgId) continue;
       const recipients = users.filter((user) => {
-        if (user.role === "SUPER_ADMIN" || user.role === "EXECUTIVE" || user.role === "OPERATIONS_MANAGER") {
+        if (user.organizationId !== alertOrgId) return false;
+        if (user.role === "ADMIN" || user.role === "EXECUTIVE" || user.role === "OPERATIONS_MANAGER") {
           return true; // Always notify
         }
         // Branch managers only get their branch alerts

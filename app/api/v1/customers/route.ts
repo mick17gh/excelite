@@ -81,13 +81,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "name and phone are required" }, { status: 400 });
     }
 
-    const existing = await db.customer.findUnique({ where: { phone } });
+    const existing = await db.customer.findUnique({
+      where: { organizationId_phone: { organizationId: auth.organizationId, phone } },
+    });
     if (existing) {
       return NextResponse.json({ error: "Customer with this phone already exists" }, { status: 409 });
     }
 
     const customer = await db.customer.create({
       data: {
+        organizationId: auth.organizationId,
         name,
         phone,
         email: email || null,
