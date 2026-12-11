@@ -1,19 +1,25 @@
 import type { Metadata, Viewport } from "next";
-import { Open_Sans, Poppins } from "next/font/google";
+import localFont from "next/font/local";
 import { Providers } from "@/components/providers";
 import { SERVGO_BRAND } from "@/lib/brand-config";
 import "./globals.css";
 
-const poppins = Poppins({
+// Self-hosted (latin subset) so builds never depend on fetching Google Fonts.
+const poppins = localFont({
   variable: "--font-poppins",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  display: "swap",
+  src: [
+    { path: "./fonts/poppins-latin-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/poppins-latin-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/poppins-latin-600.woff2", weight: "600", style: "normal" },
+    { path: "./fonts/poppins-latin-700.woff2", weight: "700", style: "normal" },
+  ],
 });
 
-const openSans = Open_Sans({
+const openSans = localFont({
   variable: "--font-open-sans",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  display: "swap",
+  src: [{ path: "./fonts/open-sans-latin-variable.woff2", weight: "300 700", style: "normal" }],
 });
 
 export const metadata: Metadata = {
