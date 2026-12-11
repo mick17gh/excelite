@@ -21,6 +21,8 @@ export type ClientMenuOptionGroup = {
     sortOrder: number;
     priceDelta: number;
     isDefault: boolean;
+    /** The variant's own barcode, when it has one. */
+    sku?: string | null;
   }[];
 };
 

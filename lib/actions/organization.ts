@@ -1,5 +1,6 @@
 "use server";
 
+import { syncOrgPrintHubsSafely } from "@/lib/print-hub/sync";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
@@ -528,6 +529,9 @@ export async function updateOrganization(input: UpdateOrganizationInput) {
       where: { id: input.id },
       data,
     });
+    if (input.businessHours !== undefined || input.storeTimezone !== undefined) {
+      await syncOrgPrintHubsSafely(org.id);
+    }
 
     revalidatePath("/dashboard/settings");
     revalidatePath("/dashboard/branches");

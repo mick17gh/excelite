@@ -7,7 +7,7 @@ import http from "node:http";
 import net from "node:net";
 import dns from "node:dns/promises";
 
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const PORT = Number(process.env.PRINT_RELAY_PORT || 9312);
 const HOST = process.env.PRINT_RELAY_HOST || "127.0.0.1";
 const ALLOWED_ORIGINS = (process.env.PRINT_RELAY_ALLOWED_ORIGINS || "")
@@ -272,7 +272,14 @@ async function hubLoop() {
     try {
       const { status, json } = await hubRequest("/api/print-hub/claim", { version: VERSION, max: 5 });
       if (status === 401 || status === 403) {
-        console.error("[hub] token rejected (revoked or wrong). Create a new print hub in ServGo.");
+        console.error(
+          status === 403
+            ? "[hub] organization is suspended; retrying in 5 minutes."
+            : "[hub] token rejected (revoked or wrong). Create a new print hub in ServGo.",
+        );
+        wait = status === 403 ? 300000 : 60000;
+      } else if (status === 503) {
+        console.error(`[hub] server print queue unavailable: ${json.error || "not configured"}`);
         wait = 60000;
       } else if (status >= 400) {
         throw new Error(`server returned ${status}`);
@@ -293,7 +300,7 @@ async function hubLoop() {
             await reportHubJob(job.id, { ok: false, error: message });
           }
         }
-        wait = Math.min(30000, Math.max(250, Number(json.pollMs) || 3000));
+        wait = Math.min(300000, Math.max(250, Number(json.pollMs) || 5000));
       }
     } catch (error) {
       backoff = Math.min(30000, backoff ? backoff * 2 : 2000);

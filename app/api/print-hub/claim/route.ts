@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticateHub, claimJobsForHub } from "@/lib/print-hub/queue";
+import { hubClaim } from "@/lib/print-hub/hub-api";
+import { PRINT_HUB_NOT_CONFIGURED, isPrintHubQueueConfigured } from "@/lib/print-hub/redis";
 
 export const dynamic = "force-dynamic";
 
-// POST /api/print-hub/claim - branch print hub fetches waiting jobs (Bearer hub token)
+const NO_STORE = { "Cache-Control": "no-store" };
+
+// POST /api/print-hub/claim - branch print hub fetches waiting jobs (Bearer hub token).
+// Served from Redis so idle hubs never wake Postgres.
 export async function POST(request: NextRequest) {
-  const hub = await authenticateHub(request.headers.get("authorization"));
-  if (!hub) return NextResponse.json({ error: "Invalid or revoked print hub token" }, { status: 401 });
+  if (!isPrintHubQueueConfigured()) {
+    return NextResponse.json({ error: PRINT_HUB_NOT_CONFIGURED }, { status: 503, headers: NO_STORE });
+  }
 
   let body: { version?: unknown; max?: unknown } = {};
   try {
@@ -15,13 +20,10 @@ export async function POST(request: NextRequest) {
     body = {};
   }
 
-  const { jobs, pollMs } = await claimJobsForHub(hub, {
-    version: typeof body.version === "string" ? body.version : null,
-    max: typeof body.max === "number" ? body.max : undefined,
-  });
-
+  const result = await hubClaim(request.headers.get("authorization"), body);
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status, headers: NO_STORE });
   return NextResponse.json(
-    { hub: { id: hub.id, name: hub.name, branchName: hub.branchName }, jobs, pollMs },
-    { headers: { "Cache-Control": "no-store" } },
+    { hub: result.hub, jobs: result.jobs, pollMs: result.pollMs },
+    { headers: NO_STORE },
   );
 }

@@ -39,7 +39,9 @@ import {
   ScanBarcode,
   ArrowLeft,
   ChevronRight,
+  Camera,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { v4 as uuidv4 } from "uuid";
 import {
   createPosOrder,
@@ -68,7 +70,6 @@ import { ReceiptModal } from "@/components/pos/receipt-modal";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -76,10 +77,17 @@ import {
   type ClientMenuOptionGroup,
   applyDefaultSelections,
   buildLinePreview,
-  formatOptionGroupRangeHint,
   posCartLineKey,
   validateOptionSelections,
 } from "@/lib/menu-option-client";
+import {
+  type PosAddItemSheet,
+  PosAddItemPanel,
+  flattenSelections,
+  selectionsFromIds,
+} from "@/components/pos/pos-add-item-panel";
+import { POS_MAX_LINE_QTY, parsePosQuantity } from "@/lib/pos/quantity";
+import { isLikelyMobileDevice } from "@/lib/printing/print-route";
 import { cn } from "@/lib/utils";
 import {
   posBranchIconClass,
@@ -102,6 +110,18 @@ import {
   getPosOrderTypesForMode,
   type BusinessMode,
 } from "@/lib/business-mode";
+
+const CameraBarcodeScanner = dynamic(
+  () => import("@/components/inventory/camera-barcode-scanner").then((m) => m.CameraBarcodeScanner),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex flex-1 items-center justify-center bg-black text-white/70">
+        <Loader2 className="h-7 w-7 animate-spin" />
+      </div>
+    ),
+  },
+);
 
 interface Branch {
   id: string;
@@ -265,11 +285,21 @@ export function PosContent({
     () => getDefaultPosOrderType(businessMode) as OrderType,
   );
   const [cart, setCart] = useState<CartLine[]>([]);
+  const cartRef = useRef(cart);
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
   const [isPending, startTransition] = useTransition();
-  const [optionPickerOpen, setOptionPickerOpen] = useState(false);
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
-  const [optionPickerItem, setOptionPickerItem] = useState<MenuItem | null>(null);
-  const [pickerSelections, setPickerSelections] = useState<Record<string, string[]>>({});
+  /** Variants + quantity for one product; a dialog, or a bottom sheet over the camera. */
+  const [addSheet, setAddSheet] = useState<(PosAddItemSheet & { item: MenuItem }) | null>(null);
+  const [addingLine, setAddingLine] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [editingQty, setEditingQty] = useState<{ lineKey: string; value: string } | null>(null);
+  const addSheetRef = useRef(addSheet);
+  useEffect(() => {
+    addSheetRef.current = addSheet;
+  }, [addSheet]);
   const [isRecentOrdersOpen, setIsRecentOrdersOpen] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [branchTableServiceEnabled, setBranchTableServiceEnabled] = useState(false);
@@ -277,6 +307,7 @@ export function PosContent({
   useEffect(() => {
     if (!posBarcodeEnabled) {
       setBarcodeMode(false);
+      setCameraOpen(false);
       return;
     }
     try {
@@ -294,6 +325,8 @@ export function PosContent({
       // ignore storage errors
     }
     if (next) setSearch("");
+    // Phones and tablets have no hardware scanner by default, so go straight to the camera.
+    setCameraOpen(next && isLikelyMobileDevice());
   }, []);
 
   const showTablePanel =
@@ -358,6 +391,7 @@ export function PosContent({
     {
       key: "Enter",
       action: () => {
+        if (addSheet || cameraOpen || editingQty) return;
         if (cart.length > 0 && !isPending) {
           submitOrder();
         }
@@ -367,6 +401,7 @@ export function PosContent({
     {
       key: "Escape",
       action: () => {
+        if (addSheet || cameraOpen || editingQty || isPaymentOpen) return;
         setCart([]);
         setSearch("");
       },
@@ -483,23 +518,7 @@ export function PosContent({
   const cartItemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
   const cartSubtotal = Math.round(cart.reduce((s, l) => s + l.unitPrice * l.quantity, 0) * 100) / 100;
 
-  const selectionsRecordFromIds = (
-    groups: ClientMenuOptionGroup[],
-    ids: string[]
-  ): Record<string, string[]> => {
-    const set = new Set(ids);
-    const rec: Record<string, string[]> = {};
-    for (const g of groups) {
-      const picked = g.options.filter((o) => set.has(o.id)).map((o) => o.id);
-      rec[g.id] = g.maxSelections <= 1 ? picked.slice(0, 1) : picked.slice(0, g.maxSelections);
-    }
-    return rec;
-  };
-
-  const flattenPickerSelections = (groups: ClientMenuOptionGroup[], rec: Record<string, string[]>) =>
-    groups.flatMap((g) => rec[g.id] || []);
-
-  const commitCartLine = async (item: MenuItem, draftOptionIds: string[]) => {
+  const commitCartLine = async (item: MenuItem, draftOptionIds: string[], quantity = 1) => {
     const groups = item.optionGroups;
     const withDefs = applyDefaultSelections(groups, draftOptionIds);
     const err = validateOptionSelections(groups, withDefs);
@@ -507,11 +526,18 @@ export function PosContent({
       toast.error(err);
       return false;
     }
+    const preview = buildLinePreview(item.price, groups, withDefs);
+    const lineKey = posCartLineKey(item.id, preview.configurationKey);
+    const inCart = cartRef.current.find((p) => p.lineKey === lineKey)?.quantity ?? 0;
+    if (inCart + quantity > POS_MAX_LINE_QTY) {
+      toast.error(`At most ${POS_MAX_LINE_QTY} of one item per order`);
+      return false;
+    }
     if (branchId && stockBlocking) {
       const stockResult = await validateMenuItemStockForSale(
         branchId,
         item.id,
-        1,
+        inCart + quantity,
         withDefs
       );
       if (!stockResult.success) {
@@ -519,13 +545,11 @@ export function PosContent({
         return false;
       }
     }
-    const preview = buildLinePreview(item.price, groups, withDefs);
-    const lineKey = posCartLineKey(item.id, preview.configurationKey);
     setCart((prev) => {
       const idx = prev.findIndex((p) => p.lineKey === lineKey);
       if (idx >= 0) {
         const next = [...prev];
-        next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 };
+        next[idx] = { ...next[idx], quantity: next[idx].quantity + quantity };
         return next;
       }
       return [
@@ -535,14 +559,19 @@ export function PosContent({
           menuItemId: item.id,
           name: item.name,
           unitPrice: preview.unitPrice,
-          quantity: 1,
+          quantity,
           menuItemOptionIds: preview.menuItemOptionIds,
           configurationLabel: preview.configurationLabel,
         },
       ];
     });
-    toast.success(`${item.name} added`, { duration: 1500 });
+    toast.success(quantity > 1 ? `${quantity} × ${item.name} added` : `${item.name} added`, { duration: 1500 });
     return true;
+  };
+
+  const openAddSheet = (item: MenuItem, preselectOptionIds: string[] = []) => {
+    const ids = applyDefaultSelections(item.optionGroups, preselectOptionIds);
+    setAddSheet({ item, selections: selectionsFromIds(item.optionGroups, ids), quantity: "1" });
   };
 
   const requestAddToCart = (item: MenuItem) => {
@@ -550,15 +579,32 @@ export function PosContent({
       toast.error(`${item.name} is out of stock at this branch`);
       return;
     }
-    const groups = item.optionGroups;
-    if (groups?.length) {
-      const initialIds = applyDefaultSelections(groups, []);
-      setPickerSelections(selectionsRecordFromIds(groups, initialIds));
-      setOptionPickerItem(item);
-      setOptionPickerOpen(true);
+    if (item.optionGroups?.length) {
+      openAddSheet(item);
       return;
     }
     void commitCartLine(item, []);
+  };
+
+  const confirmAddSheet = async (sheet = addSheetRef.current) => {
+    if (!sheet) return false;
+    const quantity = parsePosQuantity(sheet.quantity);
+    if (!quantity) {
+      toast.error(`Enter a quantity from 1 to ${POS_MAX_LINE_QTY}`);
+      return false;
+    }
+    setAddingLine(true);
+    try {
+      const ok = await commitCartLine(
+        sheet.item,
+        flattenSelections(sheet.item.optionGroups, sheet.selections),
+        quantity,
+      );
+      if (ok) setAddSheet(null);
+      return ok;
+    } finally {
+      setAddingLine(false);
+    }
   };
 
   const skuLookup = useMemo(
@@ -566,112 +612,57 @@ export function PosContent({
     [branchVisibleMenu],
   );
 
-  const incrementCartLine = useCallback(
-    async (lineKey: string, item: MenuItem) => {
-      const line = cart.find((entry) => entry.lineKey === lineKey);
-      if (!line) return false;
+  /**
+   * Hardware scanner: products without variants are added at once, the rest open the sheet.
+   * Camera: every scan opens the sheet (for quantity). Scanning the next product adds the
+   * current one as it stands, unless it has variants, which the cashier must confirm.
+   */
+  const handleBarcodeScan = async (raw: string) => {
+    if (!posBarcodeEnabled || !barcodeMode || addingLine) return;
 
-      if (stockBlocking && !isSellable(item.id)) {
-        toast.error(`${item.name} is out of stock at this branch`);
-        return false;
-      }
+    const result = resolveBarcodeScan(raw, skuLookup);
+    if (result.action === "not_found") {
+      toast.error("No product found for this barcode");
+      return;
+    }
+    const { item } = result;
+    if (stockBlocking && !isSellable(item.id)) {
+      toast.error(`${item.name} is out of stock at this branch`);
+      return;
+    }
+    const preselect = result.action === "choose" ? result.optionIds : [];
 
-      if (branchId && stockBlocking) {
-        const stockResult = await validateMenuItemStockForSale(
-          branchId,
-          item.id,
-          line.quantity + 1,
-          line.menuItemOptionIds,
-        );
-        if (!stockResult.success) {
-          toast.error(stockResult.error || "Item is out of stock");
-          return false;
-        }
-      }
-
-      setCart((prev) => {
-        const idx = prev.findIndex((entry) => entry.lineKey === lineKey);
-        if (idx < 0) return prev;
-        const next = [...prev];
-        next[idx] = { ...next[idx], quantity: next[idx].quantity + 1 };
-        return next;
-      });
-      toast.success(`${item.name} added`, { duration: 1500 });
-      return true;
-    },
-    [branchId, cart, isSellable, stockBlocking],
-  );
-
-  const handleBarcodeScan = useCallback(
-    (raw: string) => {
-      if (!posBarcodeEnabled || !barcodeMode) return;
-
-      const result = resolveBarcodeScan(raw, cart, skuLookup);
-      if (result.action === "not_found") {
-        toast.error("No product found for this barcode");
+    const current = addSheetRef.current;
+    if (current) {
+      const picked = flattenSelections(current.item.optionGroups, current.selections);
+      if (current.item.id === item.id && preselect.every((id) => picked.includes(id))) {
+        const quantity = Math.min(POS_MAX_LINE_QTY, (parsePosQuantity(current.quantity) ?? 0) + 1);
+        setAddSheet({ ...current, quantity: String(quantity) });
         return;
       }
-
-      if (result.action === "add") {
-        void commitCartLine(result.item, []);
+      if (current.item.optionGroups?.length) {
+        toast.error(`Choose the options for ${current.item.name} and tap Add first`);
         return;
       }
+      if (!(await confirmAddSheet(current))) return;
+    }
 
-      if (result.action === "picker") {
-        requestAddToCart(result.item);
-        return;
-      }
-
-      void incrementCartLine(result.lineKey, result.item);
-    },
-    [
-      barcodeMode,
-      cart,
-      commitCartLine,
-      incrementCartLine,
-      posBarcodeEnabled,
-      requestAddToCart,
-      skuLookup,
-    ],
-  );
+    if (result.action === "add" && !cameraOpen) {
+      void commitCartLine(item, []);
+      return;
+    }
+    openAddSheet(item, preselect);
+  };
 
   useBarcodeScanner({
     enabled:
       posBarcodeEnabled &&
       barcodeMode &&
-      !optionPickerOpen &&
+      (!addSheet || cameraOpen) &&
+      !editingQty &&
       !isPaymentOpen,
-    onScan: handleBarcodeScan,
+    onScan: (code) => void handleBarcodeScan(code),
   });
-
-  const togglePickerOption = (g: ClientMenuOptionGroup, optionId: string) => {
-    setPickerSelections((prev) => {
-      const cur = prev[g.id] || [];
-      if (g.maxSelections <= 1) {
-        return { ...prev, [g.id]: cur[0] === optionId ? [] : [optionId] };
-      }
-      const set = new Set(cur);
-      if (set.has(optionId)) set.delete(optionId);
-      else if (set.size < g.maxSelections) set.add(optionId);
-      return { ...prev, [g.id]: [...set] };
-    });
-  };
-
-  const confirmOptionPicker = () => {
-    if (!optionPickerItem?.optionGroups?.length) {
-      setOptionPickerOpen(false);
-      setOptionPickerItem(null);
-      return;
-    }
-    const groups = optionPickerItem.optionGroups;
-    const flat = flattenPickerSelections(groups, pickerSelections);
-    void commitCartLine(optionPickerItem, flat).then((ok) => {
-      if (ok) {
-        setOptionPickerOpen(false);
-        setOptionPickerItem(null);
-      }
-    });
-  };
 
   const setQty = (lineKey: string, qty: number) => {
     if (qty <= 0) {
@@ -679,6 +670,28 @@ export function PosContent({
       return;
     }
     setCart((prev) => prev.map((l) => (l.lineKey === lineKey ? { ...l, quantity: qty } : l)));
+  };
+
+  const commitEditingQty = () => {
+    const editing = editingQty;
+    if (!editing) return;
+    setEditingQty(null);
+    const line = cartRef.current.find((l) => l.lineKey === editing.lineKey);
+    if (!line) return;
+    const qty = parsePosQuantity(editing.value);
+    if (qty === null) {
+      toast.error(`Enter a quantity from 1 to ${POS_MAX_LINE_QTY}`);
+      return;
+    }
+    if (qty === line.quantity) return;
+    if (qty > line.quantity && branchId && stockBlocking) {
+      void validateMenuItemStockForSale(branchId, line.menuItemId, qty, line.menuItemOptionIds).then((res) => {
+        if (res.success) setQty(line.lineKey, qty);
+        else toast.error(res.error || "Not enough stock for that quantity");
+      });
+      return;
+    }
+    setQty(line.lineKey, qty);
   };
 
   const removeFromCart = (lineKey: string) => {
@@ -1173,6 +1186,19 @@ export function PosContent({
                 </span>
               </Button>
             ) : null}
+            {posBarcodeEnabled && barcodeMode ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 rounded-xl shrink-0 border-[#0066FF]/40 text-[#0052CC]"
+                onClick={() => setCameraOpen(true)}
+                title="Scan with the camera"
+                aria-label="Scan with the camera"
+              >
+                <Camera className="h-4 w-4" />
+                <span className="ml-2 hidden sm:inline">Camera</span>
+              </Button>
+            ) : null}
           </div>
         </div>
 
@@ -1331,9 +1357,39 @@ export function PosContent({
                     >
                       <Minus className="h-3 w-3" />
                     </Button>
-                    <span className="w-6 text-center font-semibold text-xs">
-                      {l.quantity}
-                    </span>
+                    {editingQty?.lineKey === l.lineKey ? (
+                      <Input
+                        autoFocus
+                        value={editingQty.value}
+                        onChange={(e) =>
+                          setEditingQty({ lineKey: l.lineKey, value: e.target.value.replace(/\D/g, "").slice(0, 3) })
+                        }
+                        onFocus={(e) => e.currentTarget.select()}
+                        onBlur={commitEditingQty}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            commitEditingQty();
+                          } else if (e.key === "Escape") {
+                            e.preventDefault();
+                            setEditingQty(null);
+                          }
+                        }}
+                        inputMode="numeric"
+                        aria-label={`Quantity of ${l.name}`}
+                        className="h-8 w-12 px-1 text-center text-sm font-semibold md:h-7"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setEditingQty({ lineKey: l.lineKey, value: String(l.quantity) })}
+                        disabled={isPending}
+                        title="Type a quantity"
+                        className="min-w-8 rounded-md px-1 text-center text-xs font-semibold underline decoration-dotted underline-offset-4 hover:bg-muted"
+                      >
+                        {l.quantity}
+                      </button>
+                    )}
                     <Button
                       size="icon"
                       variant="outline"
@@ -1593,93 +1649,93 @@ export function PosContent({
       />
 
       <Dialog
-        open={optionPickerOpen}
+        open={Boolean(addSheet) && !cameraOpen}
         onOpenChange={(open) => {
-          setOptionPickerOpen(open);
-          if (!open) setOptionPickerItem(null);
+          if (!open && !addingLine) setAddSheet(null);
         }}
       >
         <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto p-0 gap-0 rounded-2xl">
           <DialogHeader className="px-6 py-4 servgo-header-gradient text-white border-b border-white/10">
             <DialogTitle className="text-base font-semibold">
-              {optionPickerItem?.name ?? "Customize"}
+              {addSheet?.item.name ?? "Add item"}
             </DialogTitle>
           </DialogHeader>
           <div className="px-6 py-4">
-          {optionPickerItem?.optionGroups?.map((g) => {
-            const picked = pickerSelections[g.id] || [];
-            const rangeHint = formatOptionGroupRangeHint(g);
-            return (
-              <div key={g.id} className="space-y-2 mb-4">
-                <p className="text-sm font-medium">
-                  {g.name}
-                  <span className="text-muted-foreground font-normal"> ({rangeHint})</span>
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {g.options.map((o) => {
-                    const active = picked.includes(o.id);
-                    const deltaLabel =
-                      o.priceDelta !== 0
-                        ? ` (${o.priceDelta > 0 ? "+" : ""}${formatCurrency(o.priceDelta)})`
-                        : "";
-                    return (
-                      <Button
-                        key={o.id}
-                        type="button"
-                        variant={active ? "default" : "outline"}
-                        size="sm"
-                        className={cn(
-                          "h-auto min-h-9 whitespace-normal text-left rounded-lg",
-                          active && "bg-[#0066FF] hover:bg-[#0052CC] text-white border-transparent",
-                        )}
-                        onClick={() => togglePickerOption(g, o.id)}
-                      >
-                        {o.name}
-                        {deltaLabel}
-                      </Button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-          </div>
-          <DialogFooter className="flex-col sm:flex-col gap-3 px-6 py-4 border-t bg-muted/20">
-            {optionPickerItem?.optionGroups?.length ? (
-              <div className="flex justify-between text-sm w-full border-t pt-3">
-                <span className="text-muted-foreground">Line price</span>
-                <span className="font-semibold">
-                  {formatCurrency(
-                    buildLinePreview(
-                      optionPickerItem.price,
-                      optionPickerItem.optionGroups,
-                      applyDefaultSelections(
-                        optionPickerItem.optionGroups,
-                        flattenPickerSelections(optionPickerItem.optionGroups, pickerSelections)
-                      )
-                    ).unitPrice
-                  )}
-                </span>
-              </div>
+            {addSheet ? (
+              <PosAddItemPanel
+                sheet={addSheet}
+                onChange={(next) => setAddSheet({ ...next, item: addSheet.item })}
+                onAdd={() => void confirmAddSheet()}
+                onCancel={() => setAddSheet(null)}
+                formatCurrency={formatCurrency}
+                busy={addingLine}
+              />
             ) : null}
-            <div className="flex gap-2 justify-end w-full">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setOptionPickerOpen(false);
-                  setOptionPickerItem(null);
-                }}
-              >
-                Cancel
-              </Button>
-              <Button type="button" onClick={confirmOptionPicker} className="bg-[#0066FF] hover:bg-[#0052CC]">
-                Add to order
-              </Button>
-            </div>
-          </DialogFooter>
+          </div>
         </DialogContent>
       </Dialog>
+
+      {/* Phone camera scanner: scan, set quantity / variant in the bottom sheet, keep scanning */}
+      {cameraOpen && posBarcodeEnabled && barcodeMode ? (
+        <div className="fixed inset-0 z-[60] flex flex-col bg-black">
+          <CameraBarcodeScanner
+            className="min-h-0 flex-1"
+            paused={addingLine || isPaymentOpen}
+            onDetected={(code) => void handleBarcodeScan(code)}
+            onClose={() => {
+              setCameraOpen(false);
+              setAddSheet(null);
+            }}
+          />
+          {addSheet ? (
+            <div className="max-h-[62vh] shrink-0 overflow-y-auto rounded-t-2xl bg-card px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 text-foreground">
+              <div className="mb-3 flex items-baseline justify-between gap-3">
+                <p className="min-w-0 truncate text-base font-semibold text-[#001F5C]">{addSheet.item.name}</p>
+                <p className="shrink-0 text-xs text-muted-foreground">
+                  {addSheet.item.optionGroups?.length ? "Choose, then Add" : "Scan the next item to add this one"}
+                </p>
+              </div>
+              <PosAddItemPanel
+                sheet={addSheet}
+                onChange={(next) => setAddSheet({ ...next, item: addSheet.item })}
+                onAdd={() => void confirmAddSheet()}
+                onCancel={() => setAddSheet(null)}
+                formatCurrency={formatCurrency}
+                busy={addingLine}
+                touch
+              />
+            </div>
+          ) : (
+            <div className="shrink-0 bg-black px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setCameraOpen(false);
+                  setMobileCartOpen(true);
+                }}
+                className={cn(
+                  "flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left shadow-xl",
+                  cartItemCount > 0 ? "bg-[#0066FF] text-white" : "bg-white/10 text-white/70",
+                )}
+              >
+                <span className="flex items-center gap-3">
+                  <ShoppingCart className="h-5 w-5" />
+                  <span className="text-sm font-semibold">
+                    {cartItemCount > 0
+                      ? `${cartItemCount} item${cartItemCount === 1 ? "" : "s"}`
+                      : "Cart is empty"}
+                  </span>
+                </span>
+                <span className="flex items-center gap-1.5 text-base font-bold">
+                  {cartItemCount > 0 ? formatCurrency(total) : null}
+                  <span className="text-sm font-semibold">Review cart</span>
+                  <ChevronRight className="h-5 w-5 opacity-80" />
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+      ) : null}
 
       {/* Receipt Modal */}
       {completedOrder && (

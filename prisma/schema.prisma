@@ -497,7 +497,6 @@ model Branch {
   menuItemBranchVisibility    MenuItemBranch[]
   printers                    BranchPrinter[]
   printHubs                   PrintHub[]
-  printJobs                   PrintJob[]
 
   @@unique([organizationId, code])
   @@index([code])
@@ -2423,73 +2422,28 @@ model BranchPrinter {
   createdAt        DateTime                 @default(now())
   updatedAt        DateTime                 @updatedAt
 
-  branch    Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  printJobs PrintJob[]
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
   @@index([branchId, isActive])
   @@map("branch_printer")
 }
 
 /// Always-on device at a branch (the print relay in hub mode) that prints jobs queued from phones/tablets.
+/// Queue, logins and last-seen live in Redis (lib/print-hub); this is the source of truth for hubs.
 model PrintHub {
-  id              String    @id @default(cuid())
-  branchId        String
-  name            String
+  id          String   @id @default(cuid())
+  branchId    String
+  name        String
   /// SHA-256 of the hub token; the token itself is shown once.
-  tokenHash       String    @unique
-  tokenPrefix     String
-  isActive        Boolean   @default(true)
-  lastSeenAt      DateTime?
-  lastSeenVersion String?
-  createdById     String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  tokenHash   String   @unique
+  tokenPrefix String
+  isActive    Boolean  @default(true)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  branch Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  jobs   PrintJob[]
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
   @@index([branchId, isActive])
   @@map("print_hub")
-}
-
-enum PrintJobStatus {
-  PENDING
-  CLAIMED
-  PRINTED
-  FAILED
-}
-
-enum PrintJobKind {
-  RECEIPT
-  LABEL
-  TEST
-}
-
-/// ESC/POS bytes waiting for a branch print hub. Host/port are copied from the printer at enqueue time.
-model PrintJob {
-  id          String         @id @default(cuid())
-  branchId    String
-  printerId   String?
-  hubId       String?
-  kind        PrintJobKind
-  status      PrintJobStatus @default(PENDING)
-  host        String
-  port        Int
-  copies      Int            @default(1)
-  /// Cleared once the job finishes.
-  data        Bytes
-  attempts    Int            @default(0)
-  error       String?
-  createdById String?
-  createdAt   DateTime       @default(now())
-  claimedAt   DateTime?
-  finishedAt  DateTime?
-  expiresAt   DateTime
-
-  branch  Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  printer BranchPrinter? @relation(fields: [printerId], references: [id], onDelete: SetNull)
-  hub     PrintHub?      @relation(fields: [hubId], references: [id], onDelete: SetNull)
-
-  @@index([branchId, status, createdAt])
-  @@map("print_job")
 }

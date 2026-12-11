@@ -74,6 +74,11 @@ A print hub is the same relay, installed on one always-on computer at the branch
 back-office PC, a mini PC or a Raspberry Pi). Phones and tablets send print jobs to the ServGo
 server; the hub fetches them every few seconds and prints them on the branch's network printers.
 
+The server keeps the print queue in Upstash Redis, so hub polling never wakes the database. Print
+hubs are only available when the server has `UPSTASH_REDIS_REST_URL` and
+`UPSTASH_REDIS_REST_TOKEN` (or the Vercel Marketplace `KV_REST_API_URL` / `KV_REST_API_TOKEN`) set.
+Without them, the Print hub section says so and the hub logs "server print queue unavailable".
+
 ```
 Phone / tablet  →  ServGo server (print queue)  →  print hub  →  LAN printer :9100
 ```
@@ -98,14 +103,20 @@ How devices choose (setting **Network printers on this device print through**, s
 
 Behaviour:
 
+- How often the hub checks for jobs: every 0.5 s while printing, every 1.5 s for 2 minutes after a
+  job, every 5 s while the business is open, and every 60 s outside the business hours set in
+  ServGo. A job sent while the business is closed can take up to a minute to print.
 - The hub must be on and online. Printing from a phone shows an error if no hub has checked in for
-  60 seconds.
-- Jobs print in order. A job that fails (printer off, paper jam) is retried up to 3 times, and jobs
-  not printed within 5 minutes are dropped so receipts never print long after the sale.
+  90 seconds.
+- Jobs print in order. A job that fails (printer off, paper jam) is retried after 5 s and again
+  after 10 s (3 attempts in total), and jobs not printed within 5 minutes are dropped so receipts
+  never print long after the sale.
 - Two hubs at one branch are fine: each job is printed by exactly one of them.
 - The hub only prints to the IP address saved for the printer in ServGo, and only to private
   network addresses.
 - Removing the hub in ServGo revokes its token immediately; the hub logs "token rejected".
+- Suspending the organization pauses the hub; it logs "organization is suspended" and checks again
+  every 5 minutes.
 - Hub mode needs internet on the hub computer. The local relay on `127.0.0.1:9312` keeps working
   for that computer as before.
 
@@ -159,7 +170,7 @@ Errors return a JSON `{ ok: false, error }` with status 502.
 10. Unplug the printer's network cable and print: ServGo shows an error instead of hanging.
 11. Reboot the PC and confirm the relay starts on its own (step 3).
 12. Print hub: add a hub, install it, and confirm it shows Online. On a phone on any network,
-    print a receipt and a label. Then switch the hub computer off: within a minute the phone shows
+    print a receipt and a label. Then switch the hub computer off: within 90 seconds the phone shows
     "The branch print hub is offline".
 
 For USB printers, skip the relay steps: click **Connect USB printer** once in Chrome/Edge,
@@ -178,5 +189,7 @@ choose the printer's serial port, then run steps 6 to 9.
 - **Hub log says "token rejected"**: the hub was removed in ServGo. Add a new hub and reinstall with
   the new token.
 - **Phone says "Set up a branch print hub"**: the branch has network printers but no hub yet.
+- **Hub log says "server print queue unavailable"**: the server has no Upstash Redis configured.
+  Add it (see Print hub mode) and redeploy; the hub reconnects on its own.
 - **Currency shows as `GHC` / `N` / `EUR`**: expected. Most thermal fonts lack ₵, ₦ and €, so
   ServGo prints ASCII equivalents.

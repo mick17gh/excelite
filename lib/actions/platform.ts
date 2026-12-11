@@ -1,5 +1,6 @@
 "use server";
 
+import { syncOrgPrintHubsSafely } from "@/lib/print-hub/sync";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
@@ -502,6 +503,7 @@ export async function setOrganizationSuspended(input: {
     });
     signedOut = deleted.count;
   }
+  await syncOrgPrintHubsSafely(input.id);
 
   await auditPlatform(
     platform.actor.id,

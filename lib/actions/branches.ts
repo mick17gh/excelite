@@ -1,5 +1,6 @@
 "use server";
 
+import { syncOrgPrintHubsSafely } from "@/lib/print-hub/sync";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -287,10 +288,12 @@ export async function updateBranch(input: UpdateBranchInput) {
 
 export async function deleteBranch(id: string) {
   try {
-    await db.branch.update({
+    const branch = await db.branch.update({
       where: { id },
       data: { deletedAt: new Date() },
+      select: { organizationId: true },
     });
+    await syncOrgPrintHubsSafely(branch.organizationId);
 
     revalidatePath("/dashboard/branches");
     return { success: true };

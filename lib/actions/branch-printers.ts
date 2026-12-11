@@ -8,6 +8,7 @@ import {
   requirePermission,
 } from "@/lib/permissions/require";
 import { hasAnyPermissionInList, hasPermissionInList } from "@/lib/permissions/check-list";
+import { isPrintHubQueueConfigured } from "@/lib/print-hub/redis";
 import type {
   BranchPrintSetup,
   PaperWidth,
@@ -159,7 +160,10 @@ export async function getBranchPrinterTargets(
     }),
     db.printHub.count({ where: { branchId, isActive: true } }),
   ]);
-  return { success: true, data: { printers: printers.map(toTarget), hasPrintHub: hubCount > 0 } };
+  return {
+    success: true,
+    data: { printers: printers.map(toTarget), hasPrintHub: hubCount > 0 && isPrintHubQueueConfigured() },
+  };
 }
 
 async function clearOtherDefaults(branchId: string, keepId: string) {

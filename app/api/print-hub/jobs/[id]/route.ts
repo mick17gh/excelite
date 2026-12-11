@@ -1,28 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticateHub, reportJobResult } from "@/lib/print-hub/queue";
+import { hubReport } from "@/lib/print-hub/hub-api";
+import { PRINT_HUB_NOT_CONFIGURED, isPrintHubQueueConfigured } from "@/lib/print-hub/redis";
 
 export const dynamic = "force-dynamic";
 
+const NO_STORE = { "Cache-Control": "no-store" };
+
 // POST /api/print-hub/jobs/:id - hub reports { ok, error? } for a claimed job
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const hub = await authenticateHub(request.headers.get("authorization"));
-  if (!hub) return NextResponse.json({ error: "Invalid or revoked print hub token" }, { status: 401 });
+  if (!isPrintHubQueueConfigured()) {
+    return NextResponse.json({ error: PRINT_HUB_NOT_CONFIGURED }, { status: 503, headers: NO_STORE });
+  }
 
   const { id } = await params;
   let body: { ok?: unknown; error?: unknown };
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400, headers: NO_STORE });
   }
   if (typeof body.ok !== "boolean") {
-    return NextResponse.json({ error: "ok must be a boolean" }, { status: 400 });
+    return NextResponse.json({ error: "ok must be a boolean" }, { status: 400, headers: NO_STORE });
   }
 
-  const result = await reportJobResult(hub, id, {
+  const result = await hubReport(request.headers.get("authorization"), id, {
     ok: body.ok,
     error: typeof body.error === "string" ? body.error : null,
   });
-  if (!result) return NextResponse.json({ error: "Job not found or not claimed by this hub" }, { status: 404 });
-  return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status, headers: NO_STORE });
+  return NextResponse.json({ status: result.status }, { headers: NO_STORE });
 }

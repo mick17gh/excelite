@@ -1,7 +1,7 @@
 import { enqueuePrintJob, getPrintJobStatus, type PrintJobKindInput } from "@/lib/actions/print-hub";
 import { bytesToBase64 } from "@/lib/printing/transports/network-relay";
 
-const WAIT_MS = 15_000;
+const WAIT_MS = 20_000;
 const POLL_MS = 1_000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

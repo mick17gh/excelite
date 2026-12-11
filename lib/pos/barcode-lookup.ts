@@ -1,47 +1,47 @@
-import type { PosCartLine, PosMenuItem } from "@/components/pos/pos-types";
+import type { PosMenuItem } from "@/components/pos/pos-types";
 
-export type BarcodeScanResult =
-  | { action: "add"; item: PosMenuItem }
-  | { action: "picker"; item: PosMenuItem }
-  | { action: "increment"; lineKey: string; item: PosMenuItem }
+/** A scanned code: the product, plus the variant when the code was a variant's own SKU. */
+export type BarcodeMatch<T extends PosMenuItem = PosMenuItem> = { item: T; optionId?: string };
+
+export type BarcodeScanResult<T extends PosMenuItem = PosMenuItem> =
+  /** No variants: add straight away. */
+  | { action: "add"; item: T }
+  /** Has variants: the cashier always confirms them. `optionIds` preselects a scanned variant. */
+  | { action: "choose"; item: T; optionIds: string[] }
   | { action: "not_found" };
 
 export function normalizeBarcodeSku(raw: string): string {
   return raw.trim().toUpperCase();
 }
 
-export function buildSkuLookup(items: PosMenuItem[]): Map<string, PosMenuItem> {
-  const lookup = new Map<string, PosMenuItem>();
+/** Product SKUs win over variant SKUs if the same code is used for both. */
+export function buildSkuLookup<T extends PosMenuItem>(items: T[]): Map<string, BarcodeMatch<T>> {
+  const lookup = new Map<string, BarcodeMatch<T>>();
+  for (const item of items) {
+    for (const group of item.optionGroups ?? []) {
+      for (const option of group.options) {
+        const sku = option.sku?.trim();
+        if (sku) lookup.set(normalizeBarcodeSku(sku), { item, optionId: option.id });
+      }
+    }
+  }
   for (const item of items) {
     const sku = item.sku?.trim();
-    if (!sku) continue;
-    lookup.set(normalizeBarcodeSku(sku), item);
+    if (sku) lookup.set(normalizeBarcodeSku(sku), { item });
   }
   return lookup;
 }
 
-export function resolveBarcodeScan(
+export function resolveBarcodeScan<T extends PosMenuItem>(
   rawSku: string,
-  cart: PosCartLine[],
-  lookup: Map<string, PosMenuItem>,
-): BarcodeScanResult {
+  lookup: Map<string, BarcodeMatch<T>>,
+): BarcodeScanResult<T> {
   const key = normalizeBarcodeSku(rawSku);
   if (!key) return { action: "not_found" };
 
-  const item = lookup.get(key);
-  if (!item) return { action: "not_found" };
+  const match = lookup.get(key);
+  if (!match) return { action: "not_found" };
 
-  const hasOptions = Boolean(item.optionGroups?.length);
-  if (!hasOptions) {
-    return { action: "add", item };
-  }
-
-  const linesForItem = cart.filter((line) => line.menuItemId === item.id);
-  if (linesForItem.length === 0) {
-    return { action: "picker", item };
-  }
-  if (linesForItem.length === 1) {
-    return { action: "increment", lineKey: linesForItem[0].lineKey, item };
-  }
-  return { action: "picker", item };
+  if (!match.item.optionGroups?.length) return { action: "add", item: match.item };
+  return { action: "choose", item: match.item, optionIds: match.optionId ? [match.optionId] : [] };
 }

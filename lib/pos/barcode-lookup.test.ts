@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSkuLookup, normalizeBarcodeSku, resolveBarcodeScan } from "./barcode-lookup";
-import type { PosCartLine, PosMenuItem } from "@/components/pos/pos-types";
+import type { PosMenuItem } from "@/components/pos/pos-types";
 
 const simpleItem: PosMenuItem = {
   id: "item-1",
@@ -12,17 +12,23 @@ const simpleItem: PosMenuItem = {
 
 const optionItem: PosMenuItem = {
   id: "item-2",
-  name: "Coffee",
-  sku: "COF-001",
+  name: "Coke",
+  sku: "COKE",
   category: "Drinks",
   price: 10,
   optionGroups: [
     {
       id: "grp-1",
       name: "Size",
+      sortOrder: 0,
+      isRequired: true,
       minSelections: 1,
       maxSelections: 1,
-      options: [{ id: "opt-1", name: "Large", priceAdjustment: 2 }],
+      options: [
+        { id: "opt-small", name: "50cl", sortOrder: 0, priceDelta: 0, isDefault: true, sku: "5449000000996" },
+        { id: "opt-large", name: "1L", sortOrder: 1, priceDelta: 5, isDefault: false, sku: "5449000054227" },
+        { id: "opt-none", name: "2L", sortOrder: 2, priceDelta: 9, isDefault: false, sku: null },
+      ],
     },
   ],
 };
@@ -34,70 +40,48 @@ describe("normalizeBarcodeSku", () => {
 });
 
 describe("buildSkuLookup", () => {
-  it("indexes items by normalized sku", () => {
-    const lookup = buildSkuLookup([simpleItem]);
-    expect(lookup.get("BRG-001")?.id).toBe("item-1");
+  it("indexes products and variants by normalized sku", () => {
+    const lookup = buildSkuLookup([simpleItem, optionItem]);
+    expect(lookup.get("BRG-001")).toEqual({ item: simpleItem });
+    expect(lookup.get("5449000054227")).toEqual({ item: optionItem, optionId: "opt-large" });
+    expect(lookup.size).toBe(4);
+  });
+
+  it("prefers the product when a variant reuses a product sku", () => {
+    const clash: PosMenuItem = {
+      ...optionItem,
+      id: "item-3",
+      sku: "OTHER",
+      optionGroups: [
+        { ...optionItem.optionGroups![0], options: [{ ...optionItem.optionGroups![0].options[0], sku: "brg-001" }] },
+      ],
+    };
+    const lookup = buildSkuLookup([clash, simpleItem]);
+    expect(lookup.get("BRG-001")).toEqual({ item: simpleItem });
   });
 });
 
 describe("resolveBarcodeScan", () => {
-  it("returns not_found for unknown sku", () => {
-    const result = resolveBarcodeScan("UNKNOWN", [], buildSkuLookup([simpleItem]));
-    expect(result.action).toBe("not_found");
+  const lookup = buildSkuLookup([simpleItem, optionItem]);
+
+  it("returns not_found for unknown or empty codes", () => {
+    expect(resolveBarcodeScan("UNKNOWN", lookup).action).toBe("not_found");
+    expect(resolveBarcodeScan("   ", lookup).action).toBe("not_found");
   });
 
-  it("returns add for simple item", () => {
-    const result = resolveBarcodeScan("brg-001", [], buildSkuLookup([simpleItem]));
-    expect(result).toEqual({ action: "add", item: simpleItem });
+  it("adds products without variants", () => {
+    expect(resolveBarcodeScan("brg-001", lookup)).toEqual({ action: "add", item: simpleItem });
   });
 
-  it("returns picker when item has options and cart is empty", () => {
-    const result = resolveBarcodeScan("cof-001", [], buildSkuLookup([optionItem]));
-    expect(result).toEqual({ action: "picker", item: optionItem });
+  it("always asks for variants when the product barcode is scanned", () => {
+    expect(resolveBarcodeScan("coke", lookup)).toEqual({ action: "choose", item: optionItem, optionIds: [] });
   });
 
-  it("returns increment when exactly one configured line exists", () => {
-    const cart: PosCartLine[] = [
-      {
-        lineKey: "line-1",
-        menuItemId: "item-2",
-        name: "Coffee",
-        unitPrice: 12,
-        quantity: 1,
-        menuItemOptionIds: ["opt-1"],
-        configurationLabel: "Large",
-      },
-    ];
-    const result = resolveBarcodeScan("COF-001", cart, buildSkuLookup([optionItem]));
-    expect(result).toEqual({
-      action: "increment",
-      lineKey: "line-1",
+  it("preselects the variant when its own barcode is scanned", () => {
+    expect(resolveBarcodeScan("5449000054227", lookup)).toEqual({
+      action: "choose",
       item: optionItem,
+      optionIds: ["opt-large"],
     });
-  });
-
-  it("returns picker when multiple lines exist for same item", () => {
-    const cart: PosCartLine[] = [
-      {
-        lineKey: "line-1",
-        menuItemId: "item-2",
-        name: "Coffee",
-        unitPrice: 10,
-        quantity: 1,
-        menuItemOptionIds: ["opt-1"],
-        configurationLabel: "Small",
-      },
-      {
-        lineKey: "line-2",
-        menuItemId: "item-2",
-        name: "Coffee",
-        unitPrice: 12,
-        quantity: 1,
-        menuItemOptionIds: ["opt-1"],
-        configurationLabel: "Large",
-      },
-    ];
-    const result = resolveBarcodeScan("COF-001", cart, buildSkuLookup([optionItem]));
-    expect(result).toEqual({ action: "picker", item: optionItem });
   });
 });

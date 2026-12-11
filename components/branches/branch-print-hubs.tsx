@@ -57,6 +57,7 @@ export function BranchPrintHubs({
 }) {
   const [hubs, setHubs] = useState<PrintHubSummary[] | null>(null);
   const [canEdit, setCanEdit] = useState(false);
+  const [configured, setConfigured] = useState(true);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [created, setCreated] = useState<{ name: string; token: string } | null>(null);
@@ -71,6 +72,7 @@ export function BranchPrintHubs({
     }
     setHubs(result.data.hubs);
     setCanEdit(result.data.canEdit);
+    setConfigured(result.data.configured);
     onHubsChange?.(result.data.hubs.some((h) => h.isActive));
   }, [branchId, onHubsChange]);
 
@@ -123,13 +125,20 @@ export function BranchPrintHubs({
             print relay in hub mode.
           </p>
         </div>
-        {canEdit && (
+        {canEdit && configured && (
           <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
             <Plus className="mr-1 h-4 w-4" aria-hidden />
             Add print hub
           </Button>
         )}
       </div>
+
+      {!configured && (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Print hubs aren&apos;t available yet: the server needs Upstash Redis
+          (UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN).
+        </p>
+      )}
 
       {hubs === null ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
