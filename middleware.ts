@@ -26,6 +26,7 @@ const publicRoutes = [
   "/api/auth",
   "/api/v1",
   "/api/public",
+  "/api/print-hub",
   "/checkout",
   "/order",
   "/track",

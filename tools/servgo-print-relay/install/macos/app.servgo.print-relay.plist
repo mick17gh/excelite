@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>__LABEL__</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE__</string>
+    <string>__SERVER__</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PRINT_RELAY_PORT</key>
+    <string>__PORT__</string>
+    <key>PRINT_RELAY_HOST</key>
+    <string>127.0.0.1</string>
+    <key>PRINT_RELAY_ALLOWED_ORIGINS</key>
+    <string>__ORIGINS__</string>
+    <key>SERVGO_URL</key>
+    <string>__HUB_URL__</string>
+    <key>SERVGO_HUB_TOKEN</key>
+    <string>__HUB_TOKEN__</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>__LOG__</string>
+  <key>StandardErrorPath</key>
+  <string>__LOG__</string>
+</dict>
+</plist>

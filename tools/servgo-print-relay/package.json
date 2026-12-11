@@ -1,0 +1,13 @@
+{
+  "name": "servgo-print-relay",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Local relay that forwards ESC/POS print jobs from the browser to LAN thermal printers",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

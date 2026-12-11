@@ -43,7 +43,8 @@ import {
 import { BulkImportDialog } from "@/components/bulk-import-dialog";
 import { ProductGridCard } from "@/components/menu/product-grid-card";
 import { deleteMenuItem } from "@/lib/actions/menu";
-import { printMenuBarcodeLabel } from "@/components/menu/menu-barcode-label";
+import { LabelPrintDialog } from "@/components/printing/label-print-dialog";
+import type { ThermalLabel } from "@/lib/printing/types";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -110,6 +111,7 @@ export function MenuContent({
   const [isBulkImportOpen, setIsBulkImportOpen] = useState(false);
   const [isBulkOptionsImportOpen, setIsBulkOptionsImportOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
+  const [labelToPrint, setLabelToPrint] = useState<ThermalLabel | null>(null);
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -120,7 +122,7 @@ export function MenuContent({
       toast.error("SKU required for barcode labels");
       return;
     }
-    printMenuBarcodeLabel({
+    setLabelToPrint({
       sku: item.sku,
       productName: item.name,
       price: formatCurrency(item.price),
@@ -546,6 +548,11 @@ export function MenuContent({
         onOpenChange={setIsBulkOptionsImportOpen}
         type="menu-options"
         onSuccess={() => router.refresh()}
+      />
+      <LabelPrintDialog
+        open={labelToPrint !== null}
+        onOpenChange={(open) => !open && setLabelToPrint(null)}
+        label={labelToPrint}
       />
     </div>
   );

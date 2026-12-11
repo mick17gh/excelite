@@ -394,6 +394,7 @@ export function OrderDetailModal({ order, open, onOpenChange, onRefresh }: Order
             <TabsContent value="receipt" className="mt-3">
               <ReceiptPanel
                 orderId={order.id}
+                branchId={order.branchId}
                 orderNumber={order.orderNumber}
                 branchName={order.branchName}
                 branchCode={order.branchCode}

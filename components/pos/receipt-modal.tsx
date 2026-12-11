@@ -25,6 +25,13 @@ import {
 } from "@/lib/services/receipt-display";
 import { printOrderReceipt, receiptLineLabel } from "@/lib/services/receipt-print";
 import { formatPaymentMethodLabel } from "@/lib/payments/payment-methods";
+import { Switch } from "@/components/ui/switch";
+import {
+  ThermalReceiptButton,
+  readAutoPrintPreference,
+  writeAutoPrintPreference,
+} from "@/components/printing/thermal-print-button";
+import { useBranchPrinters } from "@/hooks/use-branch-printers";
 
 type ReceiptOrderShape = Record<string, unknown> & ReceiptDisplayOrder & {
   orderNumber?: string;
@@ -55,6 +62,7 @@ interface ReceiptModalProps {
   order: ReceiptOrderShape;
   onClose: () => void;
   storefrontQr?: StorefrontQr;
+  branchId?: string | null;
 }
 
 function ReceiptTotalsBlock({
@@ -106,9 +114,17 @@ export function ReceiptModal({
   order,
   onClose,
   storefrontQr = null,
+  branchId = null,
 }: ReceiptModalProps) {
   const { formatCurrency } = useCurrency();
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [autoPrint, setAutoPrint] = useState(false);
+  const printers = useBranchPrinters(branchId);
+  const hasThermal = (printers ?? []).some((p) => p.role === "RECEIPT" || p.role === "BOTH");
+
+  useEffect(() => {
+    void Promise.resolve().then(() => setAutoPrint(readAutoPrintPreference()));
+  }, []);
 
   useEffect(() => {
     if (!storefrontQr?.url) {
@@ -283,6 +299,19 @@ export function ReceiptModal({
           </div>
         </div>
 
+        {hasThermal && !order.syncPending ? (
+          <div className="flex shrink-0 items-center gap-2 border-t px-6 py-2 text-xs text-muted-foreground">
+            <Switch
+              id="receipt-auto-print"
+              checked={autoPrint}
+              onCheckedChange={(v) => {
+                setAutoPrint(v);
+                writeAutoPrintPreference(v);
+              }}
+            />
+            <label htmlFor="receipt-auto-print">Auto-print receipts on this device</label>
+          </div>
+        ) : null}
         <DialogFooter className="shrink-0 flex-col gap-2 border-t bg-muted/20 px-6 py-4 sm:flex-row">
           <Button variant="outline" onClick={handleDownload} className="w-full sm:w-auto rounded-xl">
             <Download className="mr-2 h-4 w-4" />
@@ -292,6 +321,14 @@ export function ReceiptModal({
             <Printer className="mr-2 h-4 w-4" />
             Print
           </Button>
+          <ThermalReceiptButton
+            branchId={branchId}
+            order={order}
+            formatCurrency={formatCurrency}
+            storefrontUrl={storefrontQr?.url ?? null}
+            autoPrint={autoPrint && !order.syncPending}
+            className="w-full sm:w-auto rounded-xl"
+          />
           <Button onClick={onClose} className="w-full sm:w-auto rounded-xl bg-[#0066FF] hover:bg-[#0052CC]">
             Done
           </Button>

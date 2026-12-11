@@ -51,6 +51,9 @@ export const TENANT_SCOPES: Record<string, ModelScope> = {
   PlatformFeeSettlement: orgModel,
 
   TaxConfig: branchModel,
+  BranchPrinter: branchModel,
+  PrintHub: branchModel,
+  PrintJob: branchModel,
   Staff: branchModel,
   StaffSchedule: branchModel,
   MenuItemBranch: branchModel,

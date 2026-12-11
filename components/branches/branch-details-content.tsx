@@ -35,6 +35,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { TablePagination } from "@/components/ui/table-pagination";
 import { BranchPaystackPanel } from "@/components/branches/branch-paystack-panel";
+import { BranchPrintersPanel } from "@/components/branches/branch-printers-panel";
 import type { BranchScalarsForClient } from "@/lib/branches/serialize-client";
 
 function useTabPagination<T>(items: T[], defaultPageSize = 10) {
@@ -282,6 +283,8 @@ export function BranchDetailsContent({
         settlementAccountName={branch.settlementAccountName}
         settlementAccountNumber={branch.settlementAccountNumber}
       />
+
+      <BranchPrintersPanel branchId={branch.id} branchName={branch.name} />
 
       {/* Branch Details */}
       <Card>

@@ -1688,6 +1688,7 @@ export function PosContent({
           onOpenChange={setIsReceiptOpen}
           order={completedOrder}
           storefrontQr={storefrontQr}
+          branchId={branchId}
           onClose={() => {
             setCompletedOrder(null);
             setIsReceiptOpen(false);

@@ -1,0 +1,16 @@
+[Unit]
+Description=ServGo print relay (browser to LAN thermal printers)
+After=network-online.target
+
+[Service]
+ExecStart=__NODE__ __SERVER__
+Environment=PRINT_RELAY_PORT=__PORT__
+Environment=PRINT_RELAY_HOST=127.0.0.1
+Environment=PRINT_RELAY_ALLOWED_ORIGINS=__ORIGINS__
+Environment=SERVGO_URL=__HUB_URL__
+Environment=SERVGO_HUB_TOKEN=__HUB_TOKEN__
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

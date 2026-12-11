@@ -15,7 +15,8 @@ import {
   shouldShowTaxBreakdown,
   type ReceiptDisplayOrder,
 } from "@/lib/services/receipt-display";
-import { printOrderReceipt } from "@/lib/services/receipt-print";
+import { printOrderReceipt, type PrintableReceiptOrder } from "@/lib/services/receipt-print";
+import { ThermalReceiptButton } from "@/components/printing/thermal-print-button";
 
 interface ReceiptData {
   id: string;
@@ -38,6 +39,7 @@ interface ReceiptData {
 
 interface ReceiptPanelProps {
   orderId: string;
+  branchId?: string | null;
   orderNumber: string;
   branchName: string;
   branchCode?: string;
@@ -56,6 +58,7 @@ interface ReceiptPanelProps {
 
 export function ReceiptPanel({
   orderId,
+  branchId = null,
   orderNumber,
   branchName,
   branchCode = "",
@@ -95,10 +98,8 @@ export function ReceiptPanel({
   const showBreakdown = shouldShowTaxBreakdown(displayOrder);
   const taxNumberLine = receiptTaxNumberLine(displayOrder);
 
-  const handlePrint = () => {
-    if (!currentReceipt) return;
-    printOrderReceipt(
-      {
+  const printableOrder: PrintableReceiptOrder | null = currentReceipt
+    ? {
         orderNumber,
         branchName,
         branchCode,
@@ -114,9 +115,12 @@ export function ReceiptPanel({
           lineTotal: item.lineTotal,
         })),
         ...displayOrder,
-      },
-      formatCurrency
-    );
+      }
+    : null;
+
+  const handlePrint = () => {
+    if (!printableOrder) return;
+    printOrderReceipt(printableOrder, formatCurrency);
   };
 
   const handleGenerate = async () => {
@@ -173,6 +177,14 @@ export function ReceiptPanel({
               >
                 <Printer className="h-4 w-4" />
               </Button>
+              {printableOrder ? (
+                <ThermalReceiptButton
+                  branchId={branchId}
+                  order={printableOrder}
+                  formatCurrency={formatCurrency}
+                  iconOnly
+                />
+              ) : null}
               <Badge variant="secondary" className="text-xs">Generated</Badge>
             </div>
           </div>
