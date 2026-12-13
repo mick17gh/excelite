@@ -1,13 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+import { RevealOnScroll } from "@/components/marketing/reveal-on-scroll";
 import { SERVGO_BRAND } from "@/lib/brand-config";
 
 const WHATSAPP_URL = SERVGO_BRAND.supportWhatsAppUrl;
@@ -61,140 +62,151 @@ const faqs: Array<{ question: string; answer: string }> = [
   {
     question: "How do I get started with ServGo?",
     answer:
-      "Getting started is simple. You can Book a demo to see how ServGo works and discuss what your business needs, or Get Started to start your account creation. Ready to run your business with less stress? Contact us today via WhatsApp.",
+      "Getting started is simple. You can book a demo to see how ServGo works and discuss what your business needs, or chat with us on WhatsApp to begin setup. Ready to run your business with less stress? Contact us today.",
   },
 ];
 
 export default function FaqPage() {
   return (
-    <div className="min-h-screen bg-white text-[#001F5C]">
-      <header className="sticky top-0 z-50 w-full border-b border-[#001F5C]/10 bg-white/90 backdrop-blur-xl">
-        <div className="container mx-auto px-4 lg:px-8">
-          <nav className="flex h-16 items-center justify-between">
-            <Link href="/" className="flex items-center gap-2.5">
-              <Image
-                src={SERVGO_BRAND.logo}
-                alt={SERVGO_BRAND.name}
-                width={36}
-                height={36}
-                className="h-9 w-9 object-contain"
-                priority
-              />
-              <span className="text-lg font-bold tracking-tight">
-                ServGo <span className="text-[#0066FF]">POS</span>
-              </span>
-            </Link>
+    <div className="min-h-screen overflow-x-hidden bg-[#F7F9FC] text-[#001F5C]">
+      <header className="sticky top-0 z-50 w-full border-b border-[#001F5C]/8 bg-[#F7F9FC]/90 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <Link href="/" className="flex items-center gap-2.5 cursor-pointer">
+            <Image
+              src={SERVGO_BRAND.logo}
+              alt=""
+              width={32}
+              height={32}
+              className="h-8 w-8 object-contain"
+              priority
+            />
+            <span className="text-lg font-bold tracking-tight">
+              <span className="text-[#001F5C]">Serv</span>
+              <span className="text-[#0066FF]">Go</span>
+            </span>
+          </Link>
 
-            <div className="flex items-center gap-2 sm:gap-3">
-              <Link href="/login">
-                <Button
-                  size="sm"
-                  className="bg-[#0066FF] hover:bg-[#0052CC] text-white font-medium shadow-sm"
-                >
-                  Get started
-                </Button>
-              </Link>
-            </div>
-          </nav>
+          <div className="flex items-center gap-3 sm:gap-4">
+            <Link
+              href="/"
+              className="hidden text-sm font-medium text-[#001F5C]/65 transition-colors hover:text-[#0066FF] sm:inline cursor-pointer"
+            >
+              Home
+            </Link>
+            <Link href="/demo" className="cursor-pointer">
+              <Button
+                size="sm"
+                className="bg-[#0066FF] font-medium text-white shadow-none transition-colors duration-200 hover:bg-[#0052CC]"
+              >
+                Book a demo
+              </Button>
+            </Link>
+          </div>
         </div>
       </header>
 
-      <main className="py-16 md:py-20">
-        <div className="container mx-auto px-4 lg:px-8 max-w-3xl">
-          <div className="mb-10 text-center md:text-left">
-            <p className="text-sm font-medium text-[#0066FF] mb-2">FAQ</p>
-            <h1 className="text-3xl md:text-4xl font-bold mb-3">
-              Simple Answers. Clear Choices.
-            </h1>
-            <p className="text-[#001F5C]/70 max-w-2xl">
-              Everything you need to know about ServGo—setup, sales, stock,
-              and support.
+      <section className="relative overflow-hidden border-b border-[#001F5C]/8">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(0,102,255,0.14),transparent_55%)]" />
+        <div className="relative mx-auto max-w-3xl px-4 pb-12 pt-14 text-center sm:px-6 sm:pt-20 lg:px-8 lg:pb-16">
+          <p className="text-3xl font-bold tracking-tight sm:text-4xl">
+            <span className="text-[#001F5C]">Serv</span>
+            <span className="text-[#0066FF]">Go</span>
+          </p>
+          <h1 className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">
+            Simple answers. Clear choices.
+          </h1>
+          <p className="mx-auto mt-3 max-w-xl text-base leading-relaxed text-[#001F5C]/65">
+            Everything you need to know about setup, sales, stock, offline mode,
+            and support.
+          </p>
+        </div>
+      </section>
+
+      <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+        <RevealOnScroll>
+          <Accordion type="single" collapsible className="w-full">
+            {faqs.map((item) => (
+              <AccordionItem
+                key={item.question}
+                value={item.question}
+                className="border-[#001F5C]/10"
+              >
+                <AccordionTrigger className="py-5 text-left text-base font-medium text-[#001F5C] hover:no-underline hover:text-[#0066FF] cursor-pointer sm:text-[17px]">
+                  {item.question}
+                </AccordionTrigger>
+                <AccordionContent className="pb-5 text-sm leading-relaxed text-[#001F5C]/70 whitespace-pre-line sm:text-[15px] sm:leading-7">
+                  {item.answer}
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </RevealOnScroll>
+
+        <RevealOnScroll className="mt-10 text-center">
+          <Link
+            href="/"
+            className="inline-flex items-center text-sm font-medium text-[#0066FF] transition-colors hover:text-[#0052CC] cursor-pointer"
+          >
+            Back to home
+            <ArrowRight className="ml-1 h-4 w-4" />
+          </Link>
+        </RevealOnScroll>
+      </main>
+
+      <section className="bg-[#001F5C] py-16 text-white md:py-20">
+        <div className="mx-auto max-w-3xl px-4 text-center sm:px-6 lg:px-8">
+          <RevealOnScroll>
+            <p className="text-3xl font-bold tracking-tight sm:text-4xl">
+              Serv<span className="text-[#00D2FF]">Go</span>
             </p>
-          </div>
-
-          <Card className="border-[#001F5C]/10">
-            <CardContent className="p-4 md:p-6">
-              <Accordion type="single" collapsible className="w-full">
-                {faqs.map((item, index) => (
-                  <AccordionItem key={item.question} value={`faq-${index}`}>
-                    <AccordionTrigger className="text-base font-medium text-left">
-                      {item.question}
-                    </AccordionTrigger>
-                    <AccordionContent className="text-[#001F5C]/70 leading-relaxed whitespace-pre-line">
-                      {item.answer}
-                    </AccordionContent>
-                  </AccordionItem>
-                ))}
-              </Accordion>
-            </CardContent>
-          </Card>
-
-          <div className="mt-10 rounded-xl bg-[#001F5C]/[0.03] border border-[#001F5C]/10 p-6 md:p-8 text-center">
-            <h2 className="font-semibold text-lg mb-2">
-              Ready to run your business with less stress?
+            <h2 className="mt-4 text-xl font-semibold tracking-tight sm:text-2xl">
+              Still have a question?
             </h2>
-            <p className="text-sm text-[#001F5C]/70 mb-6">
-              Contact us today via WhatsApp, book a demo, or get started with
-              your account.
+            <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-white/65 sm:text-base">
+              Book a short demo or chat with us on WhatsApp—we&apos;ll help you
+              see if ServGo fits your shop.
             </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+              <Link href="/demo" className="cursor-pointer">
+                <Button
+                  size="lg"
+                  className="h-12 w-full bg-[#0066FF] px-7 font-medium text-white shadow-none transition-colors hover:bg-[#0052CC] sm:w-auto"
+                >
+                  Book a demo
+                  <ArrowRight className="ml-1 h-4 w-4" />
+                </Button>
+              </Link>
               <Button
+                size="lg"
+                className="h-12 bg-white px-7 font-medium text-[#001F5C] shadow-none transition-colors hover:bg-white/90 cursor-pointer"
                 asChild
-                variant="outline"
-                className="border-[#001F5C]/20 hover:bg-[#001F5C]/5 w-full sm:w-auto"
-              >
-                <Link href="/">Back to home</Link>
-              </Button>
-              <Button
-                asChild
-                className="bg-[#0066FF] hover:bg-[#0052CC] text-white w-full sm:w-auto"
-              >
-                <Link href="/login">Get Started</Link>
-              </Button>
-              <Button
-                asChild
-                variant="ghost"
-                className="text-[#001F5C]/70 w-full sm:w-auto"
               >
                 <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
                   Chat on WhatsApp
                 </a>
               </Button>
             </div>
-          </div>
+          </RevealOnScroll>
         </div>
-      </main>
+      </section>
 
-      <footer className="py-10 border-t border-[#001F5C]/10">
-        <div className="container mx-auto px-4 lg:px-8">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-            <Link href="/" className="flex items-center gap-2">
-              <Image
-                src={SERVGO_BRAND.logo}
-                alt={SERVGO_BRAND.name}
-                width={28}
-                height={28}
-                className="h-7 w-7 object-contain"
-              />
-              <span className="font-semibold">ServGo</span>
-            </Link>
-            <div className="flex items-center gap-6 text-sm text-[#001F5C]/60">
-              <Link href="/" className="hover:text-[#001F5C] transition-colors">
-                Home
-              </Link>
-              <a
-                href={WHATSAPP_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-[#001F5C] transition-colors"
-              >
-                Contact
-              </a>
-            </div>
-            <p className="text-sm text-[#001F5C]/50">
-              © {new Date().getFullYear()} ServGo
-            </p>
-          </div>
+      <footer className="border-t border-[#001F5C]/8 bg-white py-8 text-center text-sm text-[#001F5C]/45">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-6 gap-y-2 px-4">
+          <Link
+            href="/"
+            className="transition-colors hover:text-[#0066FF] cursor-pointer"
+          >
+            Home
+          </Link>
+          <a
+            href={WHATSAPP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="transition-colors hover:text-[#0066FF] cursor-pointer"
+          >
+            Contact
+          </a>
+          <span>© {new Date().getFullYear()} ServGo</span>
         </div>
       </footer>
     </div>

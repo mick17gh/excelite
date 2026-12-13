@@ -3,167 +3,138 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { SERVGO_BRAND } from "@/lib/brand-config";
 import { RevealOnScroll } from "@/components/marketing/reveal-on-scroll";
+import { ProductPreview } from "@/components/marketing/product-preview";
+import { LandingFaq } from "@/components/marketing/landing-faq";
 import {
   ArrowRight,
   BarChart3,
-  FileText,
   Package,
-  Rocket,
-  Sparkles,
+  Store,
   WifiOff,
 } from "lucide-react";
 
 const WHATSAPP_URL = SERVGO_BRAND.supportWhatsAppUrl;
 
-const positioningCards = [
+const capabilities = [
   {
-    title: "Sell Easily",
+    title: "Sell at the counter",
     description:
-      "Take orders and payments quickly, even when the internet goes off.",
+      "Take retail or food orders fast—even when the internet drops.",
     icon: WifiOff,
   },
   {
-    title: "Know Your Sales",
-    description: "See how much you've sold and how your business is doing.",
+    title: "Sell online too",
+    description:
+      "Share your storefront link so customers order from their phone.",
+    icon: Store,
+  },
+  {
+    title: "Know your sales",
+    description: "See counter and online sales together on one dashboard.",
     icon: BarChart3,
   },
   {
-    title: "Keep Track of Stock",
-    description:
-      "Know what you have, what's selling and what needs to be replaced.",
+    title: "Keep track of stock",
+    description: "Know what you have, what's moving, and what to restock.",
     icon: Package,
-  },
-  {
-    title: "Bank-Ready Sales Records",
-    description:
-      "Generate trusted sales reports that make it easy for banks to approve loans for your business.",
-    icon: FileText,
   },
 ];
 
 const steps = [
   {
-    step: "1",
-    title: "Sign Up",
-    description:
-      "Set up your account, enter your business details, add your staff in minutes.",
+    step: "01",
+    title: "Sign up",
+    description: "Create your account, add the business, and invite your team.",
   },
   {
-    step: "2",
-    title: "Add your menu & stock",
-    description:
-      "Upload products or enter them manually. Set prices and starting quantities.",
+    step: "02",
+    title: "Add products & stock",
+    description: "Enter products, prices, and starting quantities in minutes.",
   },
   {
-    step: "3",
+    step: "03",
     title: "Start selling",
     description:
-      "Open the POS, take orders, and watch your sales dashboard update in real time.",
-  },
-];
-
-const featuredFaqs = [
-  {
-    question: "What is ServGo?",
-    answer:
-      "ServGo is a simple business management and POS system built for small and growing food and retail businesses. It helps you take sales, manage orders, keep track of stock and see how your business is doing—all in one place.\n\nAnd you don't have to be at the shop to stay in control. All you need is an internet-connected device. From anywhere, you can monitor your shop in real time - tracking sales, orders, and activity as they happen, without being physically present.\n\nWhen you're ready to sell beyond your physical shop, you can also add an online store, giving your customers another easy way to browse your products and place orders online.\n\nOne system to run your shop, stay in control and grow your business.",
-  },
-  {
-    question: "Can I still sell if my internet goes off?",
-    answer:
-      "Yes. ServGo's offline mode allows you to continue taking sales even when your internet connection is down. Once your connection comes back, your sales sync automatically.",
-  },
-  {
-    question: "Will my staff find ServGo difficult to use?",
-    answer:
-      "No. ServGo is designed to be easy to learn and easy to use. No IT background or technical skill required.",
-  },
-  {
-    question: "How do I get started with ServGo?",
-    answer:
-      'Getting started is simple. You can Book a demo to see how ServGo works, or Get Started to begin your account creation.',
+      "Open the POS, share your online store, and watch sales update live.",
   },
 ];
 
 export function MarketingLandingPage() {
   return (
-    <div className="min-h-screen bg-white text-[#001F5C] overflow-x-hidden">
-      {/* Header */}
-      <header className="sticky top-0 z-50 w-full border-b border-white/20 servgo-glass">
-        <div className="container mx-auto px-4 lg:px-8">
-          <nav className="flex h-16 items-center justify-between">
-            <Link href="/" className="flex items-center gap-2.5 group cursor-pointer">
-              <div className="relative animate-servgo-float">
-                <Image
-                  src={SERVGO_BRAND.logo}
-                  alt={SERVGO_BRAND.name}
-                  width={36}
-                  height={36}
-                  className="h-9 w-9 object-contain transition-transform duration-300 group-hover:scale-105"
-                  priority
-                />
-              </div>
-              <span className="text-lg font-bold tracking-tight">
-                <span className="text-[#001F5C]">Serv</span>
-                <span className="text-[#0066FF]">Go</span>
-              </span>
+    <div className="min-h-screen bg-[#F7F9FC] text-[#001F5C] overflow-x-hidden">
+      <header className="sticky top-0 z-50 w-full border-b border-[#001F5C]/8 bg-[#F7F9FC]/90 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <Link href="/" className="flex items-center gap-2.5 cursor-pointer">
+            <Image
+              src={SERVGO_BRAND.logo}
+              alt=""
+              width={32}
+              height={32}
+              className="h-8 w-8 object-contain"
+              priority
+            />
+            <span className="text-lg font-bold tracking-tight">
+              <span className="text-[#001F5C]">Serv</span>
+              <span className="text-[#0066FF]">Go</span>
+            </span>
+          </Link>
+
+          <div className="hidden items-center gap-8 md:flex">
+            <Link
+              href="#capabilities"
+              className="text-sm font-medium text-[#001F5C]/65 transition-colors duration-200 hover:text-[#0066FF] cursor-pointer"
+            >
+              Learn more
             </Link>
+            <Link
+              href="#how-it-works"
+              className="text-sm font-medium text-[#001F5C]/65 transition-colors duration-200 hover:text-[#0066FF] cursor-pointer"
+            >
+              How it works
+            </Link>
+            <Link
+              href="#faq"
+              className="text-sm font-medium text-[#001F5C]/65 transition-colors duration-200 hover:text-[#0066FF] cursor-pointer"
+            >
+              FAQ
+            </Link>
+          </div>
 
-            <div className="hidden md:flex items-center gap-8">
-              {[
-                { href: "#positioning", label: "Learn More" },
-                { href: "#faq", label: "FAQ" },
-              ].map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className="text-sm font-medium text-[#001F5C]/70 hover:text-[#0066FF] transition-colors duration-200 cursor-pointer"
-                >
-                  {link.label}
-                </Link>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-2 sm:gap-3">
-              <Link href="/demo" className="cursor-pointer">
-                <Button
-                  size="sm"
-                  className="bg-[#0066FF] hover:bg-[#0052CC] text-white font-medium shadow-md shadow-[#0066FF]/20 transition-all duration-200 hover:shadow-lg hover:shadow-[#0066FF]/30"
-                >
-                  Get started
-                </Button>
-              </Link>
-            </div>
-          </nav>
+          <Link href="/demo" className="cursor-pointer">
+            <Button
+              size="sm"
+              className="bg-[#0066FF] font-medium text-white shadow-none transition-colors duration-200 hover:bg-[#0052CC]"
+            >
+              Book a demo
+            </Button>
+          </Link>
         </div>
       </header>
 
-      {/* Hero */}
-      <section className="relative overflow-hidden border-b border-[#001F5C]/5 servgo-hero-bg">
-        <div className="servgo-orb servgo-orb-blue w-[420px] h-[420px] -top-32 -right-32 animate-servgo-pulse-ring" />
-        <div className="servgo-orb servgo-orb-blue w-[280px] h-[280px] bottom-0 left-[-80px] animate-servgo-float-slow opacity-60" />
-        <div className="servgo-orb servgo-orb-navy w-[200px] h-[200px] top-1/3 right-1/4 animate-servgo-float opacity-40" />
+      {/* Hero — brand, one headline, one line, CTAs; product plane follows edge-to-edge */}
+      <section className="relative overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_90%_55%_at_50%_-5%,rgba(0,102,255,0.14),transparent_55%),linear-gradient(180deg,#F7F9FC_0%,#EEF3FB_55%,#0A1628_100%)]" />
 
-        <div className="container relative mx-auto px-4 lg:px-8 py-16 md:py-24">
-          <div className="max-w-4xl mx-auto text-center">
-            <div className="opacity-0 animate-servgo-fade-up inline-flex items-center gap-2 px-4 py-2 rounded-full servgo-glass-blue text-[#0052CC] text-sm font-medium mb-8">
-              <Sparkles className="h-4 w-4" />
-              Built for your business
-            </div>
-
-            <h1 className="opacity-0 animate-servgo-fade-up animation-delay-100 text-3xl md:text-5xl lg:text-6xl font-bold tracking-tight mb-6 leading-[1.1]">
-              Run Your Business. Know Your Numbers.
-            </h1>
-
-            <p className="opacity-0 animate-servgo-fade-up animation-delay-200 text-lg md:text-xl text-[#001F5C]/70 mb-10 max-w-2xl mx-auto leading-relaxed">
-              ServGo helps you sell, manage your shop, track your stock and see
-              how your business is doing—all in one simple system.
+        <div className="relative mx-auto max-w-6xl px-4 pb-10 pt-14 sm:px-6 sm:pt-20 lg:px-8 lg:pb-12 lg:pt-24">
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="opacity-0 animate-servgo-fade-up mb-5 text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
+              <span className="text-[#001F5C]">Serv</span>
+              <span className="text-[#0066FF]">Go</span>
             </p>
 
-            <div className="opacity-0 animate-servgo-fade-up animation-delay-300 flex flex-col sm:flex-row gap-4 justify-center mb-4">
+            <h1 className="opacity-0 animate-servgo-fade-up animation-delay-100 text-2xl font-semibold tracking-tight text-[#001F5C] sm:text-3xl lg:text-4xl lg:leading-tight">
+              Run your business. Know your numbers.
+            </h1>
+
+            <p className="opacity-0 animate-servgo-fade-up animation-delay-200 mx-auto mt-4 max-w-xl text-base leading-relaxed text-[#001F5C]/65 sm:text-lg">
+              Sell at the counter or online, track stock, and see live sales—one
+              system for growing shops.
+            </p>
+
+            <div className="opacity-0 animate-servgo-fade-up animation-delay-300 mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
               <Button
                 size="lg"
-                className="h-13 px-8 bg-[#0066FF] hover:bg-[#0052CC] text-white font-medium w-full sm:w-auto shadow-lg shadow-[#0066FF]/25 transition-all duration-300 hover:scale-[1.02] hover:shadow-xl hover:shadow-[#0066FF]/30 cursor-pointer"
+                className="h-12 bg-[#0066FF] px-7 font-medium text-white shadow-none transition-colors duration-200 hover:bg-[#0052CC] cursor-pointer"
                 asChild
               >
                 <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
@@ -174,60 +145,51 @@ export function MarketingLandingPage() {
               <Button
                 size="lg"
                 variant="outline"
-                className="h-13 px-8 servgo-glass border-[#001F5C]/10 hover:bg-white/80 w-full sm:w-auto transition-all duration-300 hover:scale-[1.02] cursor-pointer"
+                className="h-12 border-[#001F5C]/15 bg-white/70 px-7 font-medium text-[#001F5C] transition-colors duration-200 hover:bg-white cursor-pointer"
                 asChild
               >
-                <Link href="/demo">Book a Demo</Link>
+                <Link href="/demo">Book a demo</Link>
               </Button>
-            </div>
-
-            <p className="opacity-0 animate-servgo-fade-up animation-delay-300 text-sm text-[#001F5C]/55 mb-10">
-              Easy to understand. Simple to use. Built for your business
-            </p>
-
-            <div className="opacity-0 animate-servgo-scale-in animation-delay-500 max-w-5xl mx-auto">
-              <div className="relative w-full overflow-hidden rounded-2xl border border-[#001F5C]/8 shadow-xl shadow-[#001F5C]/10 bg-white">
-                <Image
-                  src="/Picture1.png"
-                  alt="ServGo owner dashboard showing live sales, orders, and inventory insights"
-                  width={1600}
-                  height={1000}
-                  className="w-full h-auto object-contain"
-                  priority
-                  sizes="(max-width: 768px) 100vw, (max-width: 1200px) 90vw, 1024px"
-                />
-              </div>
             </div>
           </div>
         </div>
+
+        <div className="opacity-0 animate-servgo-fade-up animation-delay-400 relative">
+          <ProductPreview />
+        </div>
       </section>
 
-      {/* Positioning */}
-      <section id="positioning" className="py-16 md:py-24 relative scroll-mt-20">
-        <div className="absolute inset-0 bg-linear-to-b from-[#0066FF]/[0.03] to-transparent pointer-events-none" />
-        <div className="container relative mx-auto px-4 lg:px-8">
-          <RevealOnScroll className="text-center mb-12 max-w-2xl mx-auto">
-            <h2 className="text-2xl md:text-3xl font-bold mb-3">
-              Everything You Need. Nothing You Don&apos;t.
+      {/* Capabilities — one job, no glass cards */}
+      <section
+        id="capabilities"
+        className="scroll-mt-20 border-b border-[#001F5C]/8 bg-white py-16 md:py-24"
+      >
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <RevealOnScroll className="mx-auto mb-12 max-w-2xl text-center md:mb-16">
+            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              Everything you need. Nothing you don&apos;t.
             </h2>
-            <p className="text-[#001F5C]/70 leading-relaxed">
-              Running a business is already hard. Your software shouldn&apos;t make
-              it harder. ServGo gives you the tools you need to run your
-              day-to-day business without complicated features you may never use.
+            <p className="mt-3 text-[#001F5C]/65 leading-relaxed">
+              Running a shop is already hard. ServGo gives you the tools for
+              day-to-day work—without features you will never use.
             </p>
           </RevealOnScroll>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
-            {positioningCards.map((item, i) => (
-              <RevealOnScroll key={item.title} delay={i * 80}>
-                <div className="servgo-glass rounded-2xl p-6 h-full transition-all duration-300 hover:shadow-lg hover:shadow-[#0066FF]/10 hover:-translate-y-1 cursor-default group">
-                  <div className="w-11 h-11 rounded-xl bg-[#0066FF]/10 flex items-center justify-center mb-4 transition-transform duration-300 group-hover:scale-110 group-hover:bg-[#0066FF]/15">
-                    <item.icon className="h-5 w-5 text-[#0066FF]" />
+          <div className="grid gap-x-10 gap-y-10 sm:grid-cols-2">
+            {capabilities.map((item, i) => (
+              <RevealOnScroll key={item.title} delay={i * 70}>
+                <div className="flex gap-4">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0066FF]/10">
+                    <item.icon className="h-5 w-5 text-[#0066FF]" aria-hidden />
                   </div>
-                  <h3 className="font-semibold text-lg mb-2">{item.title}</h3>
-                  <p className="text-sm text-[#001F5C]/70 leading-relaxed">
-                    {item.description}
-                  </p>
+                  <div>
+                    <h3 className="text-lg font-semibold tracking-tight">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-[#001F5C]/65">
+                      {item.description}
+                    </p>
+                  </div>
                 </div>
               </RevealOnScroll>
             ))}
@@ -236,131 +198,128 @@ export function MarketingLandingPage() {
       </section>
 
       {/* How it works */}
-      <section id="how-it-works" className="py-16 md:py-24 bg-[#001F5C]/[0.02]">
-        <div className="container mx-auto px-4 lg:px-8 max-w-4xl">
-          <RevealOnScroll className="text-center mb-14">
-            <h2 className="text-2xl md:text-3xl font-bold mb-3">
-              Easy to Setup and Use
+      <section
+        id="how-it-works"
+        className="scroll-mt-20 bg-[#F7F9FC] py-16 md:py-24"
+      >
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <RevealOnScroll className="mb-12 text-center md:mb-16">
+            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              Easy to set up and use
             </h2>
-            <p className="text-[#001F5C]/70">
+            <p className="mt-3 text-[#001F5C]/65">
               Three steps from sign-up to your first sale.
             </p>
           </RevealOnScroll>
 
-          <div className="grid md:grid-cols-3 gap-8 relative">
-            <div className="hidden md:block absolute top-5 left-[16%] right-[16%] h-px bg-linear-to-r from-transparent via-[#0066FF]/30 to-transparent" />
-
+          <ol className="grid gap-8 md:grid-cols-3 md:gap-6">
             {steps.map((item, i) => (
-              <RevealOnScroll key={item.step} delay={i * 120} className="relative">
-                <div className="text-center md:text-left servgo-glass rounded-2xl p-6 h-full transition-all duration-300 hover:-translate-y-1">
-                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[#001F5C] text-white font-bold text-sm mb-4 shadow-lg shadow-[#001F5C]/20">
+              <RevealOnScroll key={item.step} delay={i * 90}>
+                <li className="relative">
+                  {i < steps.length - 1 ? (
+                    <div
+                      className="pointer-events-none absolute left-[calc(50%+2rem)] top-5 hidden h-px w-[calc(100%-1rem)] bg-[#001F5C]/12 md:block"
+                      aria-hidden
+                    />
+                  ) : null}
+                  <p className="font-mono text-sm font-semibold tracking-widest text-[#0066FF]">
                     {item.step}
-                  </div>
-                  <h3 className="font-semibold text-lg mb-2">{item.title}</h3>
-                  <p className="text-sm text-[#001F5C]/70 leading-relaxed">
+                  </p>
+                  <h3 className="mt-3 text-lg font-semibold tracking-tight">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[#001F5C]/65">
                     {item.description}
                   </p>
-                </div>
+                </li>
               </RevealOnScroll>
             ))}
-          </div>
+          </ol>
         </div>
       </section>
 
-      {/* FAQ teaser */}
-      <section id="faq" className="py-16 md:py-20 border-y border-[#001F5C]/10 scroll-mt-20">
-        <div className="container mx-auto px-4 lg:px-8 max-w-3xl">
-          <RevealOnScroll className="text-center mb-8">
-            <h2 className="text-2xl md:text-3xl font-bold mb-3">
-              Simple Answers. Clear Choices.
+      {/* FAQ */}
+      <section
+        id="faq"
+        className="scroll-mt-20 border-y border-[#001F5C]/8 bg-white py-16 md:py-20"
+      >
+        <div className="mx-auto max-w-2xl px-4 sm:px-6 lg:px-8">
+          <RevealOnScroll className="mb-8 text-center">
+            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              Simple answers
             </h2>
-            <p className="text-[#001F5C]/70">
-              Quick answers for business owners considering ServGo.
+            <p className="mt-3 text-[#001F5C]/65">
+              Quick answers for owners considering ServGo.
             </p>
           </RevealOnScroll>
 
-          <div className="space-y-4 mb-8">
-            {featuredFaqs.map((item, i) => (
-              <RevealOnScroll key={item.question} delay={i * 60}>
-                <div className="servgo-glass rounded-xl p-5 transition-all duration-300 hover:shadow-md hover:shadow-[#0066FF]/5">
-                  <h3 className="font-medium mb-2">{item.question}</h3>
-                  <p className="text-sm text-[#001F5C]/70 leading-relaxed whitespace-pre-line">
-                    {item.answer}
-                  </p>
-                </div>
-              </RevealOnScroll>
-            ))}
-          </div>
+          <RevealOnScroll>
+            <LandingFaq />
+          </RevealOnScroll>
 
-          <RevealOnScroll className="text-center">
-            <Button
-              asChild
-              variant="outline"
-              className="servgo-glass border-[#001F5C]/10 hover:bg-white/90 cursor-pointer"
+          <RevealOnScroll className="mt-8 text-center">
+            <Link
+              href="/faq"
+              className="inline-flex items-center text-sm font-medium text-[#0066FF] transition-colors hover:text-[#0052CC] cursor-pointer"
             >
-              <Link href="/faq">
-                View all FAQs
-                <ArrowRight className="ml-1 h-4 w-4" />
-              </Link>
-            </Button>
+              View all FAQs
+              <ArrowRight className="ml-1 h-4 w-4" />
+            </Link>
           </RevealOnScroll>
         </div>
       </section>
 
-      {/* CTA */}
-      <section className="py-16 md:py-24">
-        <div className="container mx-auto px-4 lg:px-8">
+      {/* Closing CTA */}
+      <section className="bg-[#001F5C] py-16 text-white md:py-20">
+        <div className="mx-auto max-w-3xl px-4 text-center sm:px-6 lg:px-8">
           <RevealOnScroll>
-            <div className="relative rounded-3xl servgo-glass-dark px-8 py-12 md:px-16 md:py-16 text-center text-white overflow-hidden">
-              <div className="servgo-orb servgo-orb-blue w-64 h-64 top-0 right-0 animate-servgo-pulse-ring" />
-              <div className="servgo-orb servgo-orb-blue w-48 h-48 bottom-0 left-0 animate-servgo-float-slow opacity-50" />
-              <div className="relative max-w-2xl mx-auto">
-                <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0066FF]/20 border border-[#0066FF]/30 mb-6 animate-servgo-float">
-                  <Rocket className="h-7 w-7 text-[#0066FF]" />
-                </div>
-                <h2 className="text-2xl md:text-4xl font-bold mb-4">
-                  Trusted by 800+ Businesses. Grow with ServGo
-                </h2>
-                <p className="text-white/70 mb-8">
-                  ServGo helps you make more from every sale, reduce waste and
-                  protect your profit.
-                </p>
-                <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                  <Link href="/demo" className="cursor-pointer">
-                    <Button
-                      size="lg"
-                      className="h-12 px-8 bg-[#0066FF] hover:bg-[#0052CC] text-white font-medium w-full sm:w-auto shadow-lg shadow-[#0066FF]/30 transition-all duration-300 hover:scale-[1.02]"
-                    >
-                      Get Started
-                      <ArrowRight className="ml-1 h-4 w-4" />
-                    </Button>
-                  </Link>
-                  <Button
-                    size="lg"
-                    className="h-12 px-8 bg-white text-[#001F5C] hover:bg-white/90 font-medium w-full sm:w-auto shadow-sm cursor-pointer"
-                    asChild
-                  >
-                    <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
-                      Chat on WhatsApp
-                    </a>
-                  </Button>
-                </div>
-              </div>
+            <p className="text-3xl font-bold tracking-tight sm:text-4xl">
+              Serv<span className="text-[#00D2FF]">Go</span>
+            </p>
+            <h2 className="mt-4 text-xl font-semibold tracking-tight sm:text-2xl">
+              Grow with a system built for your shop
+            </h2>
+            <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-white/65 sm:text-base">
+              Make more from every sale, reduce waste, and stay in control—from
+              the counter or anywhere.
+            </p>
+            <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+              <Link href="/demo" className="cursor-pointer">
+                <Button
+                  size="lg"
+                  className="h-12 w-full bg-[#0066FF] px-7 font-medium text-white shadow-none transition-colors hover:bg-[#0052CC] sm:w-auto"
+                >
+                  Book a demo
+                  <ArrowRight className="ml-1 h-4 w-4" />
+                </Button>
+              </Link>
+              <Button
+                size="lg"
+                className="h-12 bg-white px-7 font-medium text-[#001F5C] shadow-none transition-colors hover:bg-white/90 cursor-pointer"
+                asChild
+              >
+                <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
+                  Chat on WhatsApp
+                </a>
+              </Button>
             </div>
           </RevealOnScroll>
         </div>
       </section>
 
-      <footer className="py-8 border-t border-[#001F5C]/10 text-center text-sm text-[#001F5C]/50">
-        <div className="container mx-auto px-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-          <Link href="#faq" className="hover:text-[#0066FF] transition-colors cursor-pointer">
+      <footer className="border-t border-[#001F5C]/8 bg-white py-8 text-center text-sm text-[#001F5C]/45">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-6 gap-y-2 px-4">
+          <Link
+            href="#faq"
+            className="transition-colors hover:text-[#0066FF] cursor-pointer"
+          >
             FAQ
           </Link>
           <a
             href={WHATSAPP_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-[#0066FF] transition-colors cursor-pointer"
+            className="transition-colors hover:text-[#0066FF] cursor-pointer"
           >
             Contact
           </a>
