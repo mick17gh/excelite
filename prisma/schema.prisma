@@ -2427,6 +2427,8 @@ model BranchPrinter {
   paperWidth       ReceiptPaperWidth        @default(MM_80)
   host             String?
   port             Int?                     @default(9100)
+  /// Device path on the print-hub computer for USB printers (e.g. COM3, /dev/usb/lp0). Used by hub mode only; desktop Web Serial ignores it.
+  usbPath          String?
   isActive         Boolean                  @default(true)
   isDefaultReceipt Boolean                  @default(false)
   printCopies      Int                      @default(1)

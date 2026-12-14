@@ -1,4 +1,4 @@
-/** How this device reaches network printers: its own relay, or the branch print hub via the server. */
+/** How this device reaches printers: its own relay/Web Serial, or the branch print hub via the server. */
 export type PrintRoutePreference = "auto" | "relay" | "hub";
 export type NetworkRoute = "relay" | "hub";
 export type RelayStatus = "unknown" | "online" | "offline";
@@ -47,7 +47,7 @@ export type NetworkDelivery = {
 };
 
 /**
- * Pick the path for network printers on this device.
+ * Pick the path for hub-capable printers on this device (NETWORK, and USB when routed to the hub).
  * Auto: relay when the branch has no hub; hub on phones/tablets; otherwise relay unless it's offline.
  */
 export function resolveNetworkDelivery(opts: {

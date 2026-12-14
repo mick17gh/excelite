@@ -64,6 +64,7 @@ const EMPTY_FORM: BranchPrinterInput = {
   paperWidth: "MM_80",
   host: "",
   port: 9100,
+  usbPath: "",
   printCopies: 1,
   isDefaultReceipt: false,
   isActive: true,
@@ -301,6 +302,7 @@ export function BranchPrintersPanel({ branchId, branchName }: { branchId: string
                               paperWidth: p.paperWidth,
                               host: p.host ?? "",
                               port: p.port,
+                              usbPath: p.usbPath ?? "",
                               printCopies: p.printCopies,
                               isDefaultReceipt: p.isDefaultReceipt,
                               isActive: p.isActive,
@@ -492,6 +494,21 @@ export function BranchPrintersPanel({ branchId, branchName }: { branchId: string
                     />
                   </div>
                 </>
+              )}
+              {form.connection === "USB" && (
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="printer-usb-path">Hub USB device path</Label>
+                  <Input
+                    id="printer-usb-path"
+                    value={form.usbPath ?? ""}
+                    placeholder={mobile ? "COM3 or /dev/usb/lp0" : "COM3 (Windows) or /dev/usb/lp0 (Linux)"}
+                    onChange={(e) => setForm({ usbPath: e.target.value })}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Path on the print-hub computer where this USB printer is plugged in. Required to print from
+                    phones and tablets. Desktop Chrome can still use &quot;Connect USB printer&quot; without it.
+                  </p>
+                </div>
               )}
               {(form.role === "RECEIPT" || form.role === "BOTH") && (
                 <div className="flex items-center gap-2 sm:col-span-2">

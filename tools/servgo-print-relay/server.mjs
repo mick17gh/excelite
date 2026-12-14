@@ -3,11 +3,12 @@
 // Optional hub mode (SERVGO_URL + SERVGO_HUB_TOKEN) also prints jobs queued on the server by phones/tablets.
 // Node 18+, no dependencies. Listens on 127.0.0.1 only by default.
 
+import fs from "node:fs/promises";
 import http from "node:http";
 import net from "node:net";
 import dns from "node:dns/promises";
 
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const PORT = Number(process.env.PRINT_RELAY_PORT || 9312);
 const HOST = process.env.PRINT_RELAY_HOST || "127.0.0.1";
 const ALLOWED_ORIGINS = (process.env.PRINT_RELAY_ALLOWED_ORIGINS || "")
@@ -17,6 +18,8 @@ const ALLOWED_ORIGINS = (process.env.PRINT_RELAY_ALLOWED_ORIGINS || "")
 const PRINT_TIMEOUT_MS = 8000;
 const PROBE_TIMEOUT_MS = 3000;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
+/** Fallback USB device on this machine when a hub job has no usbPath (e.g. COM3 or /dev/usb/lp0). */
+const HUB_USB_PATH = (process.env.SERVGO_HUB_USB_PATH || "").trim();
 
 function isPrivateIPv4(ip) {
   const p = ip.split(".").map(Number);
@@ -99,6 +102,36 @@ async function sendBytes(host, port, data) {
       resolve();
     });
   });
+}
+
+/** Normalize Windows COM names so Node can open them (COM3 → \\.\COM3). */
+function resolveUsbDevicePath(raw) {
+  const path = typeof raw === "string" ? raw.trim() : "";
+  if (!path) throw new Error("USB printer path is missing on the hub");
+  if (/^COM\d{1,3}$/i.test(path)) return `\\\\.\\${path.toUpperCase()}`;
+  return path;
+}
+
+/** Write raw ESC/POS bytes to a local USB/serial device attached to this hub computer. */
+async function sendUsbBytes(devicePath, data) {
+  const device = resolveUsbDevicePath(devicePath);
+  let handle;
+  try {
+    handle = await fs.open(device, "w");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Cannot open USB printer ${devicePath} (${message})`);
+  }
+  try {
+    await Promise.race([
+      handle.write(data),
+      new Promise((_, reject) => {
+        setTimeout(() => reject(new Error(`USB printer ${devicePath} timed out while printing`)), PRINT_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    await handle.close().catch(() => {});
+  }
 }
 
 function corsHeaders(req) {
@@ -242,13 +275,26 @@ async function hubRequest(path, body) {
 }
 
 async function printHubJob(job) {
-  const host = await resolvePrinterHost(job.host);
-  const port = parsePort(job.port);
   const data = Buffer.from(String(job.dataBase64 || ""), "base64");
   if (data.length === 0) throw new Error("Print job is empty");
   const copies = Math.min(5, Math.max(1, Number(job.copies) || 1));
+  const connection = job.connection === "USB" || (!job.host && (job.usbPath || HUB_USB_PATH)) ? "USB" : "NETWORK";
+
+  if (connection === "USB") {
+    const usbPath = String(job.usbPath || HUB_USB_PATH || "").trim();
+    if (!usbPath) {
+      throw new Error(
+        "USB print job has no device path. Set usbPath on the printer (e.g. COM3) or SERVGO_HUB_USB_PATH on this hub.",
+      );
+    }
+    for (let i = 0; i < copies; i++) await sendUsbBytes(usbPath, data);
+    return { bytes: data.length, dest: `usb:${usbPath}` };
+  }
+
+  const host = await resolvePrinterHost(job.host);
+  const port = parsePort(job.port);
   for (let i = 0; i < copies; i++) await sendBytes(host, port, data);
-  return data.length;
+  return { bytes: data.length, dest: `${host}:${port}` };
 }
 
 async function reportHubJob(jobId, result) {
@@ -291,8 +337,10 @@ async function hubLoop() {
         backoff = 0;
         for (const job of Array.isArray(json.jobs) ? json.jobs : []) {
           try {
-            const bytes = await printHubJob(job);
-            console.log(`[${new Date().toISOString()}] [hub] ${job.kind} job ${job.id}: ${bytes} bytes to ${job.host}:${job.port}`);
+            const printed = await printHubJob(job);
+            console.log(
+              `[${new Date().toISOString()}] [hub] ${job.kind} job ${job.id}: ${printed.bytes} bytes to ${printed.dest}`,
+            );
             await reportHubJob(job.id, { ok: true });
           } catch (error) {
             const message = error instanceof Error ? error.message : "Print failed";

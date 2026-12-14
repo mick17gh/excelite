@@ -6,8 +6,9 @@ It adds a **server-side print queue in Upstash Redis** and a **print hub** so ph
 (iOS, Android) can print to LAN thermal printers.
 
 ```
-Phone / tablet ──enqueue──▶ Server ──▶ Upstash Redis (queue) ◀──poll── Print hub (relay in hub mode) ──TCP 9100──▶ Printer
-                              │
+Phone / tablet ──enqueue──▶ Server ──▶ Upstash Redis (queue) ◀──poll── Print hub (relay in hub mode)
+                              │                                      ├─ NETWORK → TCP 9100 → Printer
+                              │                                      └─ USB → local device path (COM3, /dev/usb/lp0)
                               └── Postgres: print_hub rows only (source of truth for hubs, never read by idle polls)
 ```
 
@@ -44,7 +45,7 @@ zero), which is the biggest line on the bill. In the Redis version:
 | Online | Hub is online if it polled within 90 s (must exceed the 60 s closed interval). Stored as `seen:{hubId}` = `"<ms>|<version>"`, written on every poll inside the claim script. Enqueue fails fast if no active hub for the branch is online. |
 | Suspension | Org state (`suspended`, hours, timezone) is mirrored to `org:{orgId}`. A suspended org's hubs get 403 and the relay backs off for 5 min. |
 | Not configured | Without Upstash env vars the hub API returns 503, the admin UI explains why and hides "Add print hub", and `hasPrintHub` is false so devices never route to a hub. |
-| Device routing | Per-browser preference `auto | relay | hub` (localStorage). Auto: no hub → relay; phone/tablet → hub; desktop → relay, falling back to hub if the relay is offline. USB printers never use the hub. |
+| Device routing | Per-browser preference `auto | relay | hub` (localStorage). Auto: no hub → relay; phone/tablet → hub; desktop → relay, falling back to hub if the relay is offline. USB on hub route uses `BranchPrinter.usbPath` (or relay env `SERVGO_HUB_USB_PATH`). Desktop USB still uses Web Serial when not routed to the hub. |
 | Client wait | After enqueue, the client polls job status every 1 s for up to 20 s (covers the retry backoff). PRINTED → success toast; FAILED → error; still waiting → info toast "sent to the branch print hub". |
 
 ## 0. Infrastructure
@@ -372,7 +373,7 @@ claimed by this hub, 503 not configured or Postgres unreachable during a restore
 | `listPrintHubs(branchId)` | `branches:view` + branch in org | `{ hubs, canEdit, configured }`. Rows from Postgres; `online`, `lastSeenAt`, `lastSeenVersion` from one `MGET` of `seen:*` (errors → everything offline) |
 | `createPrintHub(branchId, name)` | `branches:edit` | Fails with `PRINT_HUB_NOT_CONFIGURED` without Redis. Creates the row, syncs (rolls back on failure). Returns `{ hub, token }`; the token is returned only here |
 | `deletePrintHub(hubId)` | `branches:edit` | Revoke in Redis, then delete the row |
-| `enqueuePrintJob({ printerId, dataBase64, copies, kind })` | any of `pos:access`, `orders:view`, `menu:view`, `branches:view` | Printer must be active + NETWORK + have a host; branch in org; bytes 1..256 KB; the branch must have an active hub (`"This branch has no print hub set up"`) that is online per Redis (`"The branch print hub is offline. Check the hub computer is on."`). Returns `{ jobId }` |
+| `enqueuePrintJob({ printerId, dataBase64, copies, kind })` | any of `pos:access`, `orders:view`, `menu:view`, `branches:view` | Printer must be active; NETWORK needs a host; USB needs `usbPath`; branch in org; bytes 1..256 KB; the branch must have an active hub online. Returns `{ jobId }` |
 | `getPrintJobStatus(jobId)` | same as enqueue | Reads Redis, then checks the job's `branchId` is in the user's org (answers "not found" otherwise) |
 
 Extend the "printer targets for this branch" action to return `{ printers, hasPrintHub }` with

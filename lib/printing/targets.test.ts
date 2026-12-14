@@ -11,6 +11,7 @@ function printer(overrides: Partial<ThermalPrinterTarget>): ThermalPrinterTarget
     paperWidth: "MM_80",
     host: "192.168.1.50",
     port: 9100,
+    usbPath: null,
     printCopies: 1,
     isDefaultReceipt: false,
     isActive: true,

@@ -40,8 +40,9 @@ function reportResult(result: PrintJobResult, what: string) {
 
 /**
  * Thermal printing for one branch's printers. `purpose` picks receipt or label targets.
- * Network printers go through this computer's relay or, on phones/tablets or when the relay
- * is offline, through the branch print hub. Relay health is polled only when it may be used.
+ * Network printers go through this computer's relay or the branch print hub. USB uses Web Serial
+ * on desktop, or the print hub (hub PC USB path) on phones/tablets. Relay health is polled only
+ * when it may be used.
  */
 export function useThermalPrinter(
   printers: ThermalPrinterTarget[] | null | undefined,
@@ -106,8 +107,10 @@ export function useThermalPrinter(
     [device.preference, device.mobile, hasPrintHub, relay],
   );
 
-  const usbUsable = hasUsb && device.serialSupported;
-  const networkUsable = hasNetwork && (network.route === "hub" || relay !== "offline");
+  const localUsbUsable = hasUsb && device.serialSupported;
+  const hubUsable = hasPrintHub && network.route === "hub" && (hasNetwork || hasUsb);
+  const relayNetworkUsable = hasNetwork && network.route === "relay" && relay !== "offline";
+  const canReachPrinter = localUsbUsable || hubUsable || relayNetworkUsable;
 
   let thermalDisabledReason: string | null = null;
   if (targets.length === 0) {
@@ -115,13 +118,17 @@ export function useThermalPrinter(
       purpose === "label"
         ? "No label or receipt printer is set up for this branch"
         : "No receipt printer is set up for this branch";
-  } else if (!usbUsable && !networkUsable) {
-    if (hasUsb && !device.serialSupported && !hasNetwork) {
-      thermalDisabledReason = "USB thermal printing requires Chrome or Edge on a computer";
-    } else if (hasNetwork && relay === "offline") {
+  } else if (!canReachPrinter) {
+    if (hasUsb && !hasNetwork && !hasPrintHub) {
+      thermalDisabledReason = device.mobile
+        ? "Set up a branch print hub (with USB device path) to print from phones and tablets"
+        : "USB thermal printing requires Chrome or Edge on this computer";
+    } else if (hasNetwork && relay === "offline" && !hasPrintHub) {
       thermalDisabledReason = device.mobile
         ? "Set up a branch print hub to print from phones and tablets"
         : "Print relay is offline on this computer";
+    } else if ((hasNetwork || hasUsb) && hasPrintHub && network.route !== "hub" && relay === "offline") {
+      thermalDisabledReason = "Print relay is offline on this computer";
     } else {
       thermalDisabledReason = "No reachable thermal printer";
     }

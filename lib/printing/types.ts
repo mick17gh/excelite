@@ -11,6 +11,8 @@ export type ThermalPrinterTarget = {
   paperWidth: PaperWidth;
   host: string | null;
   port: number;
+  /** Hub-computer device path for USB printers (COM3, /dev/usb/lp0). Ignored by desktop Web Serial. */
+  usbPath: string | null;
   printCopies: number;
   isDefaultReceipt: boolean;
   isActive: boolean;
@@ -20,7 +22,7 @@ export type ThermalPrinterTarget = {
 /** What a screen needs to print for one branch. */
 export type BranchPrintSetup = {
   printers: ThermalPrinterTarget[];
-  /** Branch has an active print hub, so network printers work from devices without a relay. */
+  /** Branch has an active print hub, so phones can print via network or hub USB. */
   hasPrintHub: boolean;
 };
 

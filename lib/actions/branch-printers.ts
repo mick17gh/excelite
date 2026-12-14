@@ -28,6 +28,8 @@ export type BranchPrinterInput = {
   paperWidth: PaperWidth;
   host?: string | null;
   port?: number | null;
+  /** Device path on the print-hub PC for USB printers (COM3, /dev/usb/lp0). */
+  usbPath?: string | null;
   printCopies?: number;
   isDefaultReceipt?: boolean;
   isActive?: boolean;
@@ -49,11 +51,20 @@ const printerSelect = {
   paperWidth: true,
   host: true,
   port: true,
+  usbPath: true,
   printCopies: true,
   isDefaultReceipt: true,
   isActive: true,
   sortOrder: true,
 } as const;
+
+/** COM3, \\.\COM3, or a /dev path on the hub computer. */
+function isPlausibleUsbPath(path: string): boolean {
+  if (/^COM\d{1,3}$/i.test(path)) return true;
+  if (/^\\\\\.\\COM\d{1,3}$/i.test(path)) return true;
+  if (path.startsWith("/dev/") && /^\/dev\/[\w./-]+$/.test(path)) return true;
+  return false;
+}
 
 function toTarget(p: {
   id: string;
@@ -63,6 +74,7 @@ function toTarget(p: {
   paperWidth: PaperWidth;
   host: string | null;
   port: number | null;
+  usbPath: string | null;
   printCopies: number;
   isDefaultReceipt: boolean;
   isActive: boolean;
@@ -85,6 +97,7 @@ function validate(input: BranchPrinterInput): { error: string } | { data: Omit<B
 
   let host: string | null = null;
   let port: number | null = null;
+  let usbPath: string | null = null;
   if (input.connection === "NETWORK") {
     host = input.host?.trim().toLowerCase() || null;
     if (!host || !PRIVATE_HOST.test(host)) {
@@ -93,6 +106,19 @@ function validate(input: BranchPrinterInput): { error: string } | { data: Omit<B
     port = input.port ?? 9100;
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       return { error: "Port must be between 1 and 65535" };
+    }
+  } else {
+    const raw = input.usbPath?.trim() || null;
+    if (raw) {
+      if (raw.length > 200 || raw.includes("..") || raw.includes("\0")) {
+        return { error: "USB device path looks invalid" };
+      }
+      if (!isPlausibleUsbPath(raw)) {
+        return {
+          error: "Use a hub device path like COM3 or /dev/usb/lp0 (required for phone printing)",
+        };
+      }
+      usbPath = raw;
     }
   }
 
@@ -105,6 +131,7 @@ function validate(input: BranchPrinterInput): { error: string } | { data: Omit<B
       paperWidth: input.paperWidth,
       host,
       port,
+      usbPath,
       printCopies: copies,
       isDefaultReceipt: canBeDefault && Boolean(input.isDefaultReceipt),
       isActive: input.isActive ?? true,

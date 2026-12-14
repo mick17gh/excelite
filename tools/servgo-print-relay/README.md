@@ -4,7 +4,9 @@ A tiny local service that lets the ServGo web app print to **network (LAN) therm
 Browsers cannot open raw TCP connections, so the app sends the ESC/POS bytes to this relay on
 `http://127.0.0.1:9312`, which forwards them to the printer on port 9100.
 
-USB printers do **not** need the relay: they print straight from Chrome or Edge through Web Serial.
+USB printers on a **desktop** can print straight from Chrome or Edge through Web Serial (no relay).
+To print a USB printer from **phones/tablets**, plug it into the hub PC, set the printer’s hub USB
+device path in ServGo (or `SERVGO_HUB_USB_PATH` on the hub), and run the relay in hub mode.
 
 ## When you need it
 
@@ -69,6 +71,10 @@ Setting allowed origins is recommended in production. It limits which websites c
 Include every domain staff use to open ServGo (root domain and tenant subdomains or custom domains).
 
 ## Print hub mode (phones and tablets)
+
+Hub mode prints **network** jobs over TCP and **USB** jobs to a local device path on this machine
+(`COM3`, `/dev/usb/lp0`, …). Optional env: `SERVGO_HUB_USB_PATH` as a fallback when the job has no
+`usbPath`.
 
 A print hub is the same relay, installed on one always-on computer at the branch (a till PC, a
 back-office PC, a mini PC or a Raspberry Pi). Phones and tablets send print jobs to the ServGo

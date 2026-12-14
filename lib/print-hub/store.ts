@@ -19,8 +19,9 @@ import {
  *   auth:{tokenHash}   HASH hubId, branchId, organizationId, name, branchName
  *   org:{orgId}        HASH suspended ("1"/"0"), hours (JSON), tz
  *   seen:{hubId}       STRING "<epochMs>|<version>"
- *   job:{jobId}        HASH branchId, printerId, kind, host, port, copies, data (base64),
- *                           status, attempts, error, hubId, claimedAt, notBefore, createdAt, expiresAt
+ *   job:{jobId}        HASH branchId, printerId, kind, connection (NETWORK|USB), host, port,
+ *                           usbPath, copies, data (base64), status, attempts, error, hubId,
+ *                           claimedAt, notBefore, createdAt, expiresAt
  *   pending:{branchId} LIST job ids, oldest at the head
  *   claimed:{branchId} ZSET job id -> claimedAt (lease)
  *   last:{branchId}    STRING epochMs of the last enqueue (drives faster polling)
@@ -123,8 +124,10 @@ return {'PENDING'}
 export type ClaimedPrintJob = {
   id: string;
   kind: string;
-  host: string;
-  port: number;
+  connection: "NETWORK" | "USB";
+  host: string | null;
+  port: number | null;
+  usbPath: string | null;
   copies: number;
   dataBase64: string;
 };
@@ -149,7 +152,7 @@ function hashFields(fields: string[], raw: unknown): Record<string, string | nul
   return raw as Record<string, string | null>;
 }
 
-const JOB_FIELDS = ["kind", "host", "port", "copies", "data"];
+const JOB_FIELDS = ["kind", "connection", "host", "port", "usbPath", "copies", "data"];
 const STATUS_FIELDS = ["branchId", "status", "error"];
 
 function requireRedis() {
@@ -181,13 +184,17 @@ export async function claimJobs(tokenHash: string, version: string | null, max =
     const rows = (await pipe.exec()) as unknown[];
     jobs = ids.flatMap((id, i) => {
       const row = hashFields(JOB_FIELDS, rows[i]);
-      if (!row?.host || !row.data) return [];
+      if (!row?.data) return [];
+      const connection = row.connection === "USB" || (!row.host && row.usbPath) ? "USB" : "NETWORK";
+      if (connection === "NETWORK" && !row.host) return [];
       return [
         {
           id,
           kind: row.kind ?? "RECEIPT",
-          host: row.host,
-          port: Number(row.port) || 9100,
+          connection,
+          host: row.host || null,
+          port: row.port ? Number(row.port) || 9100 : null,
+          usbPath: row.usbPath || null,
           copies: Number(row.copies) || 1,
           dataBase64: row.data,
         },
@@ -227,8 +234,10 @@ export async function enqueueJob(job: {
   branchId: string;
   printerId: string;
   kind: string;
-  host: string;
-  port: number;
+  connection: "NETWORK" | "USB";
+  host: string | null;
+  port: number | null;
+  usbPath: string | null;
   copies: number;
   dataBase64: string;
   createdById: string | null;
@@ -241,8 +250,10 @@ export async function enqueueJob(job: {
     branchId: job.branchId,
     printerId: job.printerId,
     kind: job.kind,
-    host: job.host,
-    port: String(job.port),
+    connection: job.connection,
+    host: job.host ?? "",
+    port: job.port != null ? String(job.port) : "",
+    usbPath: job.usbPath ?? "",
     copies: String(job.copies),
     data: job.dataBase64,
     status: "PENDING",

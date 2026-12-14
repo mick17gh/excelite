@@ -153,8 +153,9 @@ export async function deletePrintHub(hubId: string): Promise<ActionResult> {
 }
 
 /**
- * Queue ESC/POS bytes for a network printer; the branch print hub sends them.
- * The destination comes from the saved printer, never from the client.
+ * Queue ESC/POS bytes for a branch printer; the print hub sends them.
+ * NETWORK → TCP host:port on the LAN. USB → device path on the hub computer.
+ * Destination comes from the saved printer, never from the client.
  */
 export async function enqueuePrintJob(input: {
   printerId: string;
@@ -174,12 +175,29 @@ export async function enqueuePrintJob(input: {
 
   const printer = await db.branchPrinter.findUnique({
     where: { id: input.printerId },
-    select: { branchId: true, label: true, connection: true, host: true, port: true, isActive: true },
+    select: {
+      branchId: true,
+      label: true,
+      connection: true,
+      host: true,
+      port: true,
+      usbPath: true,
+      isActive: true,
+    },
   });
   if (!printer || !printer.isActive) return { success: false, error: "Printer not found" };
-  if (printer.connection !== "NETWORK" || !printer.host) {
-    return { success: false, error: `${printer.label} is not a network printer` };
+
+  const connection = printer.connection === "USB" ? "USB" : "NETWORK";
+  if (connection === "NETWORK" && !printer.host) {
+    return { success: false, error: `${printer.label} has no IP address` };
   }
+  if (connection === "USB" && !printer.usbPath?.trim()) {
+    return {
+      success: false,
+      error: `${printer.label} needs a hub USB device path (e.g. COM3 or /dev/usb/lp0) to print from phones`,
+    };
+  }
+
   const branchError = await assertBranchInOrg(ctx, printer.branchId);
   if (branchError) return { success: false, error: branchError };
 
@@ -206,8 +224,10 @@ export async function enqueuePrintJob(input: {
     branchId: printer.branchId,
     printerId: input.printerId,
     kind: input.kind,
-    host: printer.host,
-    port: printer.port ?? 9100,
+    connection,
+    host: connection === "NETWORK" ? printer.host : null,
+    port: connection === "NETWORK" ? (printer.port ?? 9100) : null,
+    usbPath: connection === "USB" ? printer.usbPath!.trim() : null,
     copies: clampCopies(input.copies ?? 1),
     dataBase64: Buffer.from(input.dataBase64, "base64").toString("base64"),
     createdById: ctx.user.id,

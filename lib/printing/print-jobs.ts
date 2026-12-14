@@ -26,26 +26,28 @@ export type SendOptions = {
 
 const RELAY_ONLY: NetworkDelivery = { route: "relay", hubFallback: false };
 
-/** Send bytes `copies` times. Network printers go via the local relay or the branch print hub. */
+/** Send bytes `copies` times. Network/USB via local relay+Web Serial, or the branch print hub. */
 export async function sendToPrinter(
   target: ThermalPrinterTarget,
   bytes: Uint8Array,
   opts: SendOptions = {},
 ): Promise<{ queued: boolean }> {
   const copies = Math.min(5, Math.max(1, Math.floor(opts.copies ?? 1)));
+  const network = opts.network ?? RELAY_ONLY;
+  const viaHub = async () => {
+    const outcome = await sendViaHub(target.id, bytes, { copies, kind: opts.kind ?? "RECEIPT" });
+    return { queued: outcome === "queued" };
+  };
 
   if (target.connection === "USB") {
+    // Phones/tablets (and desktop when routed to hub) print USB through the hub PC.
+    if (network.route === "hub") return viaHub();
     for (let i = 0; i < copies; i++) await sendViaWebSerial(bytes);
     return { queued: false };
   }
 
   const host = target.host?.trim();
   if (!host) throw new Error(`${target.label} has no IP address`);
-  const network = opts.network ?? RELAY_ONLY;
-  const viaHub = async () => {
-    const outcome = await sendViaHub(target.id, bytes, { copies, kind: opts.kind ?? "RECEIPT" });
-    return { queued: outcome === "queued" };
-  };
 
   if (network.route === "hub") return viaHub();
   try {

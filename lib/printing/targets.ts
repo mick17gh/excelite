@@ -6,9 +6,11 @@ function bySortOrder(a: ThermalPrinterTarget, b: ThermalPrinterTarget): number {
 
 /** Physical printer identity, so two configs pointing at one device print once. */
 export function printerDeviceKey(target: ThermalPrinterTarget): string {
-  return target.connection === "USB"
-    ? "usb"
-    : `net:${(target.host ?? "").trim().toLowerCase()}:${target.port || 9100}`;
+  if (target.connection === "USB") {
+    const path = (target.usbPath ?? "").trim().toLowerCase();
+    return path ? `usb:${path}` : "usb";
+  }
+  return `net:${(target.host ?? "").trim().toLowerCase()}:${target.port || 9100}`;
 }
 
 export function dedupeTargets(targets: ThermalPrinterTarget[]): ThermalPrinterTarget[] {

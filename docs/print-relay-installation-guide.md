@@ -25,7 +25,8 @@ Xprinter, Rongta, Star in ESC/POS mode and most generic 58/80 mm printers).
 
 | How the printer is connected | Printing from | What you install |
 | --- | --- | --- |
-| **USB** cable to the till computer | That computer, in Chrome or Edge | Nothing |
+| **USB** cable to a computer | That computer, in Chrome or Edge | Nothing (use **Connect USB printer**) |
+| **USB** cable to the **hub** computer | Phones and tablets | A **print hub**, plus the printer’s **hub USB device path** in ServGo (e.g. `COM3` or `/dev/usb/lp0`) |
 | **Network** (Ethernet or Wi-Fi, has an IP address) | Till computers | The **print relay** on each till computer |
 | **Network** | Phones and tablets | A **print hub**: the same relay, set up once per branch on an always-on computer |
 
@@ -33,11 +34,12 @@ Xprinter, Rongta, Star in ESC/POS mode and most generic 58/80 mm printers).
   on the network directly, so ServGo hands the receipt to the relay on the same computer, and the
   relay sends it to the printer.
 - **Print hub:** phones and tablets can't run the relay. Instead, they send the receipt to the
-  ServGo server, and one always-on computer at the branch (the hub) collects it and prints it.
+  ServGo server, and one always-on computer at the branch (the hub) collects it and prints it
+  (over the LAN for network printers, or to a USB printer plugged into the hub PC).
   One hub serves every phone and tablet at that branch.
 
-You can mix them: for example, a USB receipt printer on the main till, plus a network label
-printer used from the back office and from phones.
+You can mix them: for example, a USB receipt printer on the hub PC used from phones, plus a
+network label printer used from the back office.
 
 > Without any of this, staff can still use the normal **Print** button (browser printing) on any
 > device.
@@ -94,10 +96,9 @@ Repeat for each printer at the branch.
 
 ---
 
-## 4. USB printers (no install needed)
+## 4. USB printers
 
-USB printing works in **Chrome or Edge on a computer** (Windows, macOS, Linux or ChromeOS). It
-does not work on phones, tablets or Safari.
+### On a computer (Chrome / Edge)
 
 1. On the till computer, open ServGo in Chrome or Edge.
 2. Go to **Branches → (branch) → Thermal printers**.
@@ -106,7 +107,21 @@ does not work on phones, tablets or Safari.
 4. Click **Test print** on the printer. A sample receipt should print.
 
 The browser remembers the printer, so you only do this once per computer. If you switch browsers
-or clear site data, connect it again.
+or clear site data, connect it again. Safari and phones cannot use this path.
+
+### From phones and tablets (via print hub)
+
+Plug the USB printer into the **hub computer** (section 6), then in ServGo edit the USB printer and
+set **Hub USB device path** to the device on that hub PC:
+
+| Hub OS | Typical path |
+| --- | --- |
+| Windows | `COM3` (check Device Manager → Ports). Many ESC/POS printers install as a virtual COM port. |
+| Linux / Raspberry Pi | `/dev/usb/lp0` or `/dev/ttyUSB0` |
+| macOS | Often `/dev/tty.usbserial-…` after installing the vendor’s USB-serial driver |
+
+Without this path, phones will not be able to queue USB jobs to the hub. You can also set
+`SERVGO_HUB_USB_PATH` on the hub install as a fallback for a single USB printer.
 
 ---
 
@@ -185,8 +200,8 @@ systemd user service, starts at boot (even without anyone logged in) and restart
 
 ## 6. Set up a print hub for phones and tablets
 
-A print hub lets phones and tablets print to the branch's **network** printers. You need **one
-hub per branch** (two is fine for backup).
+A print hub lets phones and tablets print to the branch's **network** printers and to a **USB**
+printer plugged into the hub computer. You need **one hub per branch** (two is fine for backup).
 
 ### Requirements
 
@@ -194,8 +209,8 @@ hub per branch** (two is fine for backup).
   Thermal printers card shows an amber notice saying print hubs need Upstash Redis, ask your
   ServGo administrator to set it up first.
 - **Hub computer:** a computer at the branch that is **always on** during business hours and has
-  internet: a till PC, back-office PC, mini PC or Raspberry Pi. It must be on the same network as
-  the printers.
+  internet: a till PC, back-office PC, mini PC or Raspberry Pi. For network printers it must be on
+  the same LAN; for USB, plug the printer into this computer and set the hub USB device path.
 - **Turn off sleep** on the hub computer. A sleeping computer can't print.
   - Windows: Settings → System → Power → Screen and sleep → "When plugged in, put my device to
     sleep after" → **Never**.
@@ -256,16 +271,16 @@ replaces that installation. It keeps working as the till relay too.
 ## 7. Choose how each device prints
 
 In **Branches → (branch) → Thermal printers**, the setting **"Network printers on this device
-print through"** decides the route for network printers. It is saved **per browser**, so set it on
-each device if you change it.
+print through"** decides the route. It is saved **per browser**, so set it on each device if you
+change it.
 
 | Option | Behaviour |
 | --- | --- |
-| **Automatic** (default) | Phones and tablets use the print hub. Computers use their own relay, and fall back to the hub if the relay is offline. |
-| **Print relay on this computer** | Always the local relay. |
+| **Automatic** (default) | Phones and tablets use the print hub (network or USB-with-path). Computers use their own relay / Web Serial, and fall back to the hub if the relay is offline. |
+| **Print relay on this computer** | Always the local relay (network) or Web Serial (USB on this computer). |
 | **Branch print hub** | Always the hub, even on a computer. |
 
-USB printers always print directly from the browser; this setting doesn't affect them.
+On phones, leave this on **Automatic** or **Branch print hub**.
 
 If you installed the relay on a **different port** (see [section 9](#9-advanced-options)), enter
 that address under **Print relay on this computer** (e.g. `http://127.0.0.1:9400`) and click
@@ -383,7 +398,10 @@ Check the relay log first:
 | Hub log: **"token rejected"** | The hub was removed in ServGo or the token is wrong. Add a new hub and reinstall with the new command. |
 | Hub log: **"organization is suspended"** | The ServGo account is suspended. The hub resumes on its own once it's active again. |
 | Hub log: **"server print queue unavailable"** | The server's print queue (Upstash Redis) isn't set up. Ask your ServGo administrator; the hub reconnects on its own once it is. |
-| Phone says **"Set up a branch print hub"** | The branch has network printers but no hub. Follow section 6. |
+| Phone says **"Set up a branch print hub"** | The branch needs a print hub. Follow section 6. For USB-only, also set the hub USB device path. |
+| Phone opens a blank **serial port** picker | The app tried local USB Web Serial. Use the hub route and set **Hub USB device path** on the printer. |
+| Phone says printer **needs a hub USB device path** | Edit the USB printer and enter `COM3` or `/dev/usb/lp0` for the hub PC (section 4). |
+| Hub log: **Cannot open USB printer** | Wrong path, printer unplugged, or missing USB-serial driver on the hub PC. |
 | Phone says **"The branch print hub is offline"** | Check the hub computer is on, awake and online, and that the hub shows **Online** in ServGo. |
 | Phone printing is slow outside business hours | Expected: the hub checks once a minute while the shop is closed. Check the business hours in Settings are correct. |
 | Phone shows "sent to the branch print hub" but nothing prints | Check the hub log for the job and any printer error. The job is dropped after 5 minutes. |
