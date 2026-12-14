@@ -142,13 +142,15 @@ export function useThermalPrinter(
     ): Promise<boolean> => {
       setPrinting(true);
       try {
-        reportResult(await printThermalReceipt(order, targets, printOpts, network), "Receipt");
-        return true;
+        const result = await printThermalReceipt(order, targets, printOpts, network);
+        reportResult(result, "Receipt");
+        return result.printed > 0;
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Thermal print failed");
         return false;
       } finally {
         setPrinting(false);
+        // Don't block the UI spinner on a health check.
         if (checkRelay) void refreshRelay();
       }
     },

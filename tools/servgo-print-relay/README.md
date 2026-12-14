@@ -31,7 +31,8 @@ that prints labels, and so on). Phones and tablets can't run the relay; they nee
 Copy the whole `servgo-print-relay` folder to the computer, then:
 
 **Windows**: double-click `install\windows\install.cmd`. It registers a scheduled task named
-"ServGo Print Relay" that starts at logon and restarts if it stops. Logs:
+"ServGo Print Relay" that starts at logon **with no console window** (closing the installer
+window does not stop the relay) and restarts if it stops. Logs:
 `%LOCALAPPDATA%\ServGoPrintRelay\relay.log`.
 
 **macOS**:
@@ -185,7 +186,8 @@ choose the printer's serial port, then run steps 6 to 9.
 ## Troubleshooting
 
 - **"Print relay is offline"**: the relay is not running on this computer. Re-run the installer or
-  check the log.
+  check the log. On Windows, if an old install left a black console and closing it killed the
+  relay, re-run `install.cmd` so it uses the hidden launcher.
 - **"Cannot reach printer"**: wrong IP, printer off, or a different network/VLAN. Run
   `ping` and check the printer's self-test page.
 - **"Port 9312 is already in use"**: the relay is already running, or another program uses the

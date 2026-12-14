@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { db } from "@/lib/db";
 import { SalesChannel } from "@/lib/generated/prisma/client";
 import { logCreate } from "@/lib/services/audit";
@@ -89,6 +90,13 @@ export interface SettleOrderWithTendersInput {
   createSale?: boolean;
   skipStatusComplete?: boolean;
   paymentProvider?: "pos" | "manual";
+  /** Skip cart stock assert (already checked on create). */
+  skipStockCheck?: boolean;
+  /**
+   * Run inventory, platform fee, audit, SMS, and delivery after the response
+   * via Next.js `after()` so the cashier receipt is not blocked.
+   */
+  deferSideEffects?: boolean;
 }
 
 export interface SettleOrderResult {
@@ -157,20 +165,22 @@ export async function settleOrderWithTenders(
     // Prefetch outside the interactive transaction to keep it short (avoids Prisma
     // "Transaction not found" / timeout on slow remote DB connections).
     const [stockCheck, transactionStaffId, optionRows] = await Promise.all([
-      (async () => {
-        const { assertCartStockAvailable } = await import(
-          "@/lib/services/menu-stock-availability"
-        );
-        return assertCartStockAvailable(
-          order.branchId,
-          order.items.map((item) => ({
-            menuItemId: item.menuItemId,
-            quantity: item.quantity,
-            menuItemOptionIds: item.selections?.map((s) => s.menuItemOptionId) || [],
-            menuItemName: item.menuItem?.name,
-          })),
-        );
-      })(),
+      input.skipStockCheck
+        ? Promise.resolve({ ok: true as const })
+        : (async () => {
+            const { assertCartStockAvailable } = await import(
+              "@/lib/services/menu-stock-availability"
+            );
+            return assertCartStockAvailable(
+              order.branchId,
+              order.items.map((item) => ({
+                menuItemId: item.menuItemId,
+                quantity: item.quantity,
+                menuItemOptionIds: item.selections?.map((s) => s.menuItemOptionId) || [],
+                menuItemName: item.menuItem?.name,
+              })),
+            );
+          })(),
       resolveTransactionStaffId(order.cashierId, order.branchId),
       allOptionIds.length
         ? db.menuItemOption.findMany({
@@ -298,63 +308,113 @@ export async function settleOrderWithTenders(
       },
     );
 
-    const postWork: Promise<unknown>[] = [accruePlatformFeeSafely(order.id)];
-
+    // Table seating accuracy stays on the critical path; slower side work can wait.
     if (order.tableSessionId) {
-      postWork.push(
-        closeTableSessionIfAllOrdersPaid(order.tableSessionId, order.branchId),
-      );
+      await closeTableSessionIfAllOrdersPaid(order.tableSessionId, order.branchId);
     }
 
-    if (saleId) {
-      postWork.push(
-        logCreate("Sale", saleId, {
-          saleNumber: saleId,
+    const inventoryLines = order.items.map((item) => ({
+      menuItemId: item.menuItemId,
+      quantity: item.quantity,
+      menuItemOptionIds: item.selections?.map((s) => s.menuItemOptionId) || [],
+    }));
+
+    const runHeavySideEffects = async () => {
+      const deferred: Promise<unknown>[] = [accruePlatformFeeSafely(order.id)];
+
+      if (saleId) {
+        deferred.push(
+          logCreate("Sale", saleId, {
+            saleNumber: saleId,
+            orderId: order.id,
+            branchId: order.branchId,
+            total: orderTotal,
+            paymentMethod,
+          }).catch((err) =>
+            console.warn("[settleOrderWithTenders] Audit log failed:", err),
+          ),
+        );
+        deferred.push(
+          deductInventoryForSale(inventoryLines, order.branchId, order.id, {
+            skipStockCheck: true,
+          }).catch((err) =>
+            console.warn("[settleOrderWithTenders] Inventory deduction failed:", err),
+          ),
+        );
+      }
+
+      await Promise.all(deferred);
+
+      await sendPaymentReceiptSMS(order.id).catch((err) =>
+        console.warn("[settleOrderWithTenders] Failed to send payment receipt SMS:", err),
+      );
+
+      if (order.type === "DELIVERY") {
+        await createDeliveryRequest({
           orderId: order.id,
-          branchId: order.branchId,
-          total: orderTotal,
-          paymentMethod,
+          deliveryAddress: order.deliveryAddress || undefined,
+          deliveryPhone: order.deliveryPhone || undefined,
+          customerName: order.customerName || undefined,
+          fee: Number(order.deliveryFee) || 0,
+          notes: order.deliveryNotes || undefined,
         }).catch((err) =>
-          console.warn("[settleOrderWithTenders] Audit log failed:", err),
-        ),
-      );
-      postWork.push(
-        deductInventoryForSale(
-          order.items.map((item) => ({
-            menuItemId: item.menuItemId,
-            quantity: item.quantity,
-            menuItemOptionIds: item.selections?.map((s) => s.menuItemOptionId) || [],
-          })),
-          order.branchId,
-          order.id,
-          { skipStockCheck: true },
-        ).catch((err) =>
-          console.warn("[settleOrderWithTenders] Inventory deduction failed:", err),
-        ),
-      );
-    }
+          console.warn(
+            "[settleOrderWithTenders] Failed to create delivery request:",
+            err,
+          ),
+        );
+      }
+    };
 
-    await Promise.all(postWork);
+    if (input.deferSideEffects) {
+      after(() => {
+        void runHeavySideEffects().catch((err) =>
+          console.warn("[settleOrderWithTenders] Deferred side effects failed:", err),
+        );
+      });
+    } else {
+      const postWork: Promise<unknown>[] = [accruePlatformFeeSafely(order.id)];
+      if (saleId) {
+        postWork.push(
+          logCreate("Sale", saleId, {
+            saleNumber: saleId,
+            orderId: order.id,
+            branchId: order.branchId,
+            total: orderTotal,
+            paymentMethod,
+          }).catch((err) =>
+            console.warn("[settleOrderWithTenders] Audit log failed:", err),
+          ),
+        );
+        postWork.push(
+          deductInventoryForSale(inventoryLines, order.branchId, order.id, {
+            skipStockCheck: true,
+          }).catch((err) =>
+            console.warn("[settleOrderWithTenders] Inventory deduction failed:", err),
+          ),
+        );
+      }
+      await Promise.all(postWork);
 
-    // Do not block the cashier on SMS / delivery provisioning.
-    void sendPaymentReceiptSMS(order.id).catch((err) =>
-      console.warn("[settleOrderWithTenders] Failed to send payment receipt SMS:", err),
-    );
-
-    if (order.type === "DELIVERY") {
-      void createDeliveryRequest({
-        orderId: order.id,
-        deliveryAddress: order.deliveryAddress || undefined,
-        deliveryPhone: order.deliveryPhone || undefined,
-        customerName: order.customerName || undefined,
-        fee: Number(order.deliveryFee) || 0,
-        notes: order.deliveryNotes || undefined,
-      }).catch((err) =>
-        console.warn(
-          "[settleOrderWithTenders] Failed to create delivery request:",
-          err,
-        ),
+      // Do not block the cashier on SMS / delivery provisioning.
+      void sendPaymentReceiptSMS(order.id).catch((err) =>
+        console.warn("[settleOrderWithTenders] Failed to send payment receipt SMS:", err),
       );
+      if (order.type === "DELIVERY") {
+        void createDeliveryRequest({
+          orderId: order.id,
+          deliveryAddress: order.deliveryAddress || undefined,
+          deliveryPhone: order.deliveryPhone || undefined,
+          customerName: order.customerName || undefined,
+          fee: Number(order.deliveryFee) || 0,
+          notes: order.deliveryNotes || undefined,
+        }).catch((err) =>
+          console.warn(
+            "[settleOrderWithTenders] Failed to create delivery request:",
+            err,
+          ),
+        );
+      }
     }
 
     return {

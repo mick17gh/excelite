@@ -1,12 +1,10 @@
 "use server";
 
+import { after } from "next/server";
 import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
-import { OrderStatus, OrderType, SalesChannel } from "@/lib/generated/prisma/client";
+import { OrderStatus, OrderType } from "@/lib/generated/prisma/client";
 import { logCreate } from "@/lib/services/audit";
-import { createDeliveryRequest } from "@/lib/actions/delivery";
-import { sendPaymentReceiptSMS } from "@/lib/services/sms-notifications";
-import { deductInventoryForSale } from "@/lib/services/inventory-deduction";
 import {
   applyDefaultMenuItemSelections,
   resolveMenuItemSelections,
@@ -19,7 +17,6 @@ import { requirePermission } from "@/lib/permissions/require";
 import { requireTableForDineInAtBranch } from "@/lib/features/table-management";
 import { markTableOrdering } from "@/lib/actions/tables";
 import { validateTableSessionForOrder } from "@/lib/features/table-session-validation";
-import { closeTableSessionIfAllOrdersPaid } from "@/lib/features/table-session-lifecycle";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import {
@@ -28,6 +25,7 @@ import {
 } from "@/lib/payments/settle-order";
 import type { PaymentTender } from "@/lib/payments/tenders";
 import { normalizePaymentMethod } from "@/lib/payments/tenders";
+import { createCheckoutTimer } from "@/lib/pos/checkout-timing";
 
 // Helper to serialize Decimal fields from Prisma order objects for client components
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -155,6 +153,76 @@ export interface CreatePosOrderInput {
   offlineClientMutationId?: string;
   tableSessionId?: string;
   assignedBy?: string;
+  /** Skip revalidatePath (caller revalidates once at the end). */
+  skipRevalidate?: boolean;
+  /** Create kitchen ticket after the response via Next.js `after()`. */
+  deferKitchenFanOut?: boolean;
+  /** Write create audit log after the response via `after()`. */
+  deferAudit?: boolean;
+}
+
+type PosOrderForKitchen = {
+  id: string;
+  branchId: string;
+  items: Array<{
+    id: string;
+    menuItem?: { category?: { name: string } | null } | null;
+    [key: string]: unknown;
+  }>;
+};
+
+async function fanOutKitchenTicketForPosOrder(
+  order: PosOrderForKitchen,
+  stationId?: string,
+): Promise<string | null> {
+  let targetStationId = stationId;
+  let stationCategories: string | null = null;
+  if (!targetStationId) {
+    const defaultStation = await db.kitchenStation.findFirst({
+      where: { branchId: order.branchId, isActive: true },
+    });
+    targetStationId = defaultStation?.id;
+    stationCategories = defaultStation?.categories ?? null;
+  } else {
+    const station = await db.kitchenStation.findUnique({
+      where: { id: targetStationId },
+      select: { categories: true },
+    });
+    stationCategories = station?.categories ?? null;
+  }
+
+  if (!targetStationId) return null;
+
+  const kitchenItems = filterOrderItemsForKitchenStation(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    order.items as any,
+    stationCategories,
+  );
+  if (kitchenItems.length === 0) return null;
+
+  const kitchenTicket = await db.kitchenTicket.create({
+    data: {
+      orderId: order.id,
+      stationId: targetStationId,
+      status: "NEW",
+      items: {
+        create: kitchenItems.map((item) => ({
+          orderItemId: item.id,
+          status: "NEW",
+        })),
+      },
+    },
+  });
+  return kitchenTicket.id;
+}
+
+function revalidatePosCheckoutPaths() {
+  revalidatePath("/pos");
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/orders");
+  revalidatePath("/dashboard/transactions");
+  revalidatePath("/dashboard/delivery");
+  revalidatePath("/kitchen");
 }
 
 export async function createPosOrder(input: CreatePosOrderInput) {
@@ -395,69 +463,60 @@ export async function createPosOrder(input: CreatePosOrderInput) {
       },
     });
 
-    // Create kitchen ticket if requested
-    let kitchenTicketId: string | null = null;
-    if (input.sendToKitchen) {
-      try {
-        let stationId = input.stationId;
-        let stationCategories: string | null = null;
-        if (!stationId) {
-          const defaultStation = await db.kitchenStation.findFirst({
-            where: { branchId: input.branchId, isActive: true },
-          });
-          stationId = defaultStation?.id;
-          stationCategories = defaultStation?.categories ?? null;
-        } else {
-          const station = await db.kitchenStation.findUnique({
-            where: { id: stationId },
-            select: { categories: true },
-          });
-          stationCategories = station?.categories ?? null;
-        }
+    const auditPayload = {
+      orderNumber,
+      branchId: input.branchId,
+      total,
+      itemCount: input.items.length,
+      source: "POS" as const,
+      type: input.type,
+    };
 
-        if (stationId) {
-          const kitchenItems = filterOrderItemsForKitchenStation(order.items, stationCategories);
-          if (kitchenItems.length > 0) {
-            const kitchenTicket = await db.kitchenTicket.create({
-              data: {
-                orderId: order.id,
-                stationId,
-                status: "NEW",
-                items: {
-                  create: kitchenItems.map((item) => ({
-                    orderItemId: item.id,
-                    status: "NEW",
-                  })),
-                },
-              },
-            });
-            kitchenTicketId = kitchenTicket.id;
-          }
-        }
+    const deferKitchen = Boolean(input.deferKitchenFanOut && input.sendToKitchen);
+    const deferAudit = Boolean(input.deferAudit);
+
+    let kitchenTicketId: string | null = null;
+    if (input.sendToKitchen && !deferKitchen) {
+      try {
+        kitchenTicketId = await fanOutKitchenTicketForPosOrder(order, input.stationId);
       } catch (error) {
         console.warn("[createPosOrder] Failed to create kitchen ticket:", error);
       }
     }
 
-    // Create audit log
-    await logCreate(
-      "Order",
-      order.id,
-      {
-        orderNumber,
-        branchId: input.branchId,
-        total,
-        itemCount: input.items.length,
-        source: "POS",
-        type: input.type,
-        kitchenTicketId,
-      }
-    );
+    if (!deferAudit) {
+      await logCreate("Order", order.id, { ...auditPayload, kitchenTicketId });
+    }
 
-    revalidatePath("/pos");
-    revalidatePath("/dashboard");
-    revalidatePath("/dashboard/orders");
-    revalidatePath("/kitchen");
+    if (deferKitchen || deferAudit) {
+      after(() => {
+        void (async () => {
+          let ticketId = kitchenTicketId;
+          if (deferKitchen) {
+            try {
+              ticketId = await fanOutKitchenTicketForPosOrder(order, input.stationId);
+            } catch (error) {
+              console.warn("[createPosOrder] Failed to create kitchen ticket:", error);
+            }
+          }
+          if (deferAudit) {
+            await logCreate("Order", order.id, {
+              ...auditPayload,
+              kitchenTicketId: ticketId,
+            });
+          }
+        })().catch((err) =>
+          console.warn("[createPosOrder] Deferred kitchen/audit failed:", err),
+        );
+      });
+    }
+
+    if (!input.skipRevalidate) {
+      revalidatePath("/pos");
+      revalidatePath("/dashboard");
+      revalidatePath("/dashboard/orders");
+      revalidatePath("/kitchen");
+    }
 
     return { success: true, data: serializePosOrder(order) };
   } catch (error) {
@@ -523,6 +582,9 @@ export interface CompleteOrderInput {
   createSale?: boolean;
   skipStatusComplete?: boolean;
   tenders?: PaymentTender[];
+  skipRevalidate?: boolean;
+  skipStockCheck?: boolean;
+  deferSideEffects?: boolean;
 }
 
 export async function completeOrder(
@@ -559,17 +621,115 @@ export async function completeOrder(
     createSale: input.createSale,
     skipStatusComplete: input.skipStatusComplete,
     paymentProvider: "pos",
+    skipStockCheck: input.skipStockCheck,
+    deferSideEffects: input.deferSideEffects,
   });
 
   if (!result.success) return result;
 
-  revalidatePath("/pos");
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/orders");
-  revalidatePath("/dashboard/transactions");
-  revalidatePath("/dashboard/delivery");
+  if (!input.skipRevalidate) {
+    revalidatePath("/pos");
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/orders");
+    revalidatePath("/dashboard/transactions");
+    revalidatePath("/dashboard/delivery");
+  }
 
   return result;
+}
+
+export type CheckoutPosOrderInput = CreatePosOrderInput & {
+  amountReceived: number;
+  tip?: number;
+  createSale?: boolean;
+  tenders?: PaymentTender[];
+  complimentaryReason?: string;
+};
+
+/**
+ * Create the POS order and take payment in one server round-trip
+ * (faster POS checkout — receipt returns before kitchen/SMS/inventory catch up).
+ */
+export async function checkoutPosOrder(input: CheckoutPosOrderInput): Promise<
+  | {
+      success: true;
+      data: {
+        order: NonNullable<Awaited<ReturnType<typeof createPosOrder>>["data"]>;
+        payment: SettleOrderResult;
+      };
+    }
+  | { success: false; error: string }
+> {
+  const timer = createCheckoutTimer("checkoutPosOrder");
+
+  const createResult = await createPosOrder({
+    ...input,
+    skipRevalidate: true,
+    deferKitchenFanOut: true,
+    deferAudit: true,
+  });
+  timer.step("createPosOrder");
+
+  if (!createResult.success || !createResult.data) {
+    timer.done();
+    return { success: false, error: createResult.error || "Failed to create order" };
+  }
+
+  const orderId = createResult.data.id as string;
+  const skipStatusComplete = Boolean(input.sendToKitchen);
+
+  const completeResult =
+    input.paymentMethod === "COMPLIMENTARY"
+      ? await completeComplimentaryOrder({
+          orderId,
+          reason: input.complimentaryReason || "Complimentary",
+          createSale: input.createSale !== false,
+          skipRevalidate: true,
+          skipStockCheck: true,
+          deferSideEffects: true,
+        })
+      : await completeOrder({
+          orderId,
+          tenders: input.tenders,
+          paymentMethod: input.paymentMethod,
+          amountReceived: input.amountReceived,
+          tip: input.tip ?? 0,
+          createSale: input.createSale !== false,
+          skipStatusComplete,
+          skipRevalidate: true,
+          skipStockCheck: true,
+          deferSideEffects: true,
+        });
+  timer.step("completePayment");
+
+  if (!completeResult.success || !("data" in completeResult) || !completeResult.data) {
+    timer.done();
+    return {
+      success: false,
+      error:
+        "error" in completeResult && completeResult.error
+          ? completeResult.error
+          : "Failed to complete order",
+    };
+  }
+
+  after(() => {
+    try {
+      revalidatePosCheckoutPaths();
+    } catch (err) {
+      console.warn("[checkoutPosOrder] Deferred revalidate failed:", err);
+    }
+  });
+  timer.step("scheduleRevalidate");
+  timer.done();
+
+  return {
+    success: true,
+    data: {
+      order: createResult.data,
+      payment: completeResult.data,
+    },
+  };
 }
 
 // Send order items to kitchen (used from POS UI)
@@ -577,6 +737,9 @@ export interface CompleteComplimentaryOrderInput {
   orderId: string;
   reason: string;
   createSale?: boolean;
+  skipRevalidate?: boolean;
+  skipStockCheck?: boolean;
+  deferSideEffects?: boolean;
 }
 
 /** CEO/management complimentary — $0 payment, full audit, inventory still deducts via sale. */
@@ -628,10 +791,15 @@ export async function completeComplimentaryOrder(input: CompleteComplimentaryOrd
       amountReceived: 0,
       tip: 0,
       createSale: input.createSale !== false,
+      skipRevalidate: input.skipRevalidate,
+      skipStockCheck: input.skipStockCheck,
+      deferSideEffects: input.deferSideEffects,
     });
 
-    revalidatePath("/pos");
-    revalidatePath("/dashboard/orders");
+    if (!input.skipRevalidate) {
+      revalidatePath("/pos");
+      revalidatePath("/dashboard/orders");
+    }
     return result;
   } catch (error) {
     console.error("[completeComplimentaryOrder]", error);

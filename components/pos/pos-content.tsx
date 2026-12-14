@@ -47,9 +47,9 @@ import {
   createPosOrder,
   sendToKitchen,
   getKitchenStations,
-  completeOrder,
-  completeComplimentaryOrder,
+  checkoutPosOrder,
 } from "@/lib/actions/pos";
+import { createCheckoutTimer } from "@/lib/pos/checkout-timing";
 import { getPosTableContext } from "@/lib/actions/tables";
 import { savePosSnapshot, loadPosSnapshot, enqueuePosOutbox } from "@/lib/offline/pos-idb";
 import { drainPosOutbox } from "@/lib/offline/pos-sync";
@@ -941,7 +941,8 @@ export function PosContent({
       }
 
       try {
-        const result = await createPosOrder({
+        const timer = createCheckoutTimer("client checkoutPosOrder");
+        const result = await checkoutPosOrder({
           branchId,
           type: paymentData.orderType as OrderType,
           tableSessionId:
@@ -962,63 +963,40 @@ export function PosContent({
           deliveryAddress: paymentData.deliveryAddress,
           deliveryPhone: paymentData.deliveryPhone,
           deliveryNotes: paymentData.deliveryNotes,
+          amountReceived: paymentData.amountPaid,
+          tip: 0,
+          createSale: true,
+          tenders: paymentData.tenders,
+          complimentaryReason: paymentData.complimentaryReason,
         });
-        if (!result.success || !result.data) {
-          toast.error(result.error || "Failed to create order");
+        timer.step("serverAction");
+        timer.done();
+        if (!result.success) {
+          toast.error(result.error || "Failed to complete order");
           setIsPaymentOpen(false);
           return;
         }
 
-        const completeResult =
-          paymentData.paymentMethod === "COMPLIMENTARY"
-            ? await completeComplimentaryOrder({
-                orderId: result.data.id,
-                reason: paymentData.complimentaryReason || "Complimentary",
-              })
-            : await completeOrder({
-                orderId: result.data.id,
-                tenders: paymentData.tenders,
-                paymentMethod: paymentData.paymentMethod,
-                amountReceived: paymentData.amountPaid,
-                tip: 0,
-                createSale: true,
-                skipStatusComplete: autoSendToKitchen,
-              });
-
-        const completedPayment =
-          completeResult.success &&
-          "data" in completeResult &&
-          completeResult.data != null
-            ? completeResult.data
-            : null;
-
-        if (!completedPayment) {
-          toast.error(
-            "error" in completeResult ? completeResult.error : "Failed to complete order"
-          );
-          setIsPaymentOpen(false);
-          return;
-        }
-
+        const { order, payment } = result.data;
         setCompletedOrder({
-          ...result.data,
-          paymentMethod: completedPayment.paymentMethod ?? paymentData.paymentMethod,
+          ...order,
+          paymentMethod: payment.paymentMethod ?? paymentData.paymentMethod,
           payments: paymentData.tenders?.map((t) => ({
             paymentMethod: t.method,
             amount: t.amount,
           })),
-          change: completedPayment.change ?? paymentData.change,
+          change: payment.change ?? paymentData.change,
         });
         setIsPaymentOpen(false);
         setIsReceiptOpen(true);
 
         if (autoSendToKitchen) {
           toast.success("Order sent to kitchen", {
-            description: `Order #${result.data?.orderNumber} sent to kitchen display`,
+            description: `Order #${order.orderNumber} sent to kitchen display`,
           });
         } else {
           toast.success("Order completed successfully", {
-            description: `Order #${result.data?.orderNumber}`,
+            description: `Order #${order.orderNumber}`,
           });
         }
         setCart([]);
@@ -1075,35 +1053,36 @@ export function PosContent({
         )}
         {/* Header Controls */}
         <div className={posToolbarClass}>
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className={cn(posBranchSelectorWrapperClass, "w-full lg:max-w-[300px]")}>
-              <div className={posBranchIconClass}>
-                <Store className="h-4 w-4" />
+          <div className="flex flex-col gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className={cn(posBranchSelectorWrapperClass, "min-w-0 flex-1 lg:max-w-[300px]")}>
+                <div className={posBranchIconClass}>
+                  <Store className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground leading-none mb-0.5">
+                    Branch
+                  </p>
+                  <Select value={branchId} onValueChange={handleBranchChange}>
+                    <SelectTrigger className={posBranchSelectTriggerClass}>
+                      <SelectValue placeholder="Select branch" className="truncate" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {liveBranches.map((b) => (
+                        <SelectItem key={b.id} value={b.id}>
+                          {b.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground leading-none mb-0.5">
-                  Branch
-                </p>
-                <Select value={branchId} onValueChange={handleBranchChange}>
-                  <SelectTrigger className={posBranchSelectTriggerClass}>
-                    <SelectValue placeholder="Select branch" className="truncate" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {liveBranches.map((b) => (
-                      <SelectItem key={b.id} value={b.id}>
-                        {b.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <p className={cn(posSectionLabelClass, "hidden sm:block shrink-0")}>
-                {businessMode === "RETAIL" ? "Sale type" : "Order type"}
-              </p>
-              <div className={posOrderTypeTabListClass}>
+              <div
+                className={cn(posOrderTypeTabListClass, "h-11 shrink-0")}
+                role="group"
+                aria-label={businessMode === "RETAIL" ? "Sale type" : "Order type"}
+              >
                 {orderTypeOptions.map((type) => {
                   const Icon = type.icon;
                   const isActive = orderType === type.value;
@@ -1112,9 +1091,11 @@ export function PosContent({
                       key={`${type.value}-${type.label}`}
                       variant="ghost"
                       size="sm"
-                      className={posOrderTypeButtonClass(isActive)}
+                      className={cn(posOrderTypeButtonClass(isActive), "px-2.5 sm:px-3.5")}
                       disabled={!isOnline && type.value === "DELIVERY"}
                       onClick={() => setOrderType(type.value as OrderType)}
+                      title={type.label}
+                      aria-label={type.label}
                     >
                       <Icon className="h-4 w-4" />
                       <span className="hidden sm:inline">{type.label}</span>
@@ -1122,9 +1103,13 @@ export function PosContent({
                   );
                 })}
               </div>
+            </div>
 
-              <div className="ml-auto flex items-center gap-2">
-              {kitchenStations.length > 0 && (
+            {kitchenStations.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <p className={cn(posSectionLabelClass, "hidden sm:block shrink-0")}>
+                  Kitchen
+                </p>
                 <Button
                   variant={autoSendToKitchen ? "default" : "outline"}
                   size="sm"
@@ -1139,8 +1124,6 @@ export function PosContent({
                   <ChefHat className="h-4 w-4 sm:mr-1.5" />
                   <span className="hidden sm:inline">Kitchen</span>
                 </Button>
-              )}
-              {kitchenStations.length > 0 && (
                 <Select value={selectedStation} onValueChange={setSelectedStation}>
                   <SelectTrigger className="w-[104px] sm:w-[120px] h-9 text-xs rounded-lg">
                     <SelectValue placeholder="Station" />
@@ -1153,9 +1136,8 @@ export function PosContent({
                     ))}
                   </SelectContent>
                 </Select>
-              )}
               </div>
-            </div>
+            ) : null}
           </div>
         </div>
 

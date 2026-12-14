@@ -19,10 +19,9 @@ const withSerwist = withSerwistInit({
   swSrc: "app/sw.ts",
   swDest: "public/sw.js",
   disable: process.env.NODE_ENV === "development",
-  additionalPrecacheEntries: [
-    { url: "/offline", revision },
-    { url: "/pos", revision },
-  ],
+  // Precache offline shell only. Do not precache /pos HTML — a frozen mobile tab
+  // after deploy otherwise wakes with a stale document + new chunks (Application error).
+  additionalPrecacheEntries: [{ url: "/offline", revision }],
   manifestTransforms: [
     async (manifestEntries) => ({
       manifest: manifestEntries.filter(

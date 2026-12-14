@@ -121,12 +121,17 @@ export function ReceiptModal({
   const { formatCurrency } = useCurrency();
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [autoPrint, setAutoPrint] = useState(false);
+  const [thermalSent, setThermalSent] = useState(false);
   const printers = useBranchPrinters(branchId);
   const hasThermal = (printers ?? []).some((p) => p.role === "RECEIPT" || p.role === "BOTH");
 
   useEffect(() => {
     void Promise.resolve().then(() => setAutoPrint(readAutoPrintPreference()));
   }, []);
+
+  useEffect(() => {
+    setThermalSent(false);
+  }, [order.orderNumber, open]);
 
   useEffect(() => {
     if (!storefrontQr?.url) {
@@ -315,14 +320,22 @@ export function ReceiptModal({
           </div>
         ) : null}
         <DialogFooter className="shrink-0 flex-col gap-2 border-t bg-muted/20 px-6 py-4 sm:flex-row">
-          <Button variant="outline" onClick={handleDownload} className="w-full sm:w-auto rounded-xl">
-            <Download className="mr-2 h-4 w-4" />
-            Download
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={handleDownload}
+            className="h-10 w-10 shrink-0 rounded-xl"
+            aria-label="Download receipt"
+            title="Download"
+          >
+            <Download className="h-4 w-4" />
           </Button>
-          <Button variant="outline" onClick={handlePrint} className="w-full sm:w-auto rounded-xl">
-            <Printer className="mr-2 h-4 w-4" />
-            Print
-          </Button>
+          {!thermalSent ? (
+            <Button variant="outline" onClick={handlePrint} className="w-full sm:w-auto rounded-xl">
+              <Printer className="mr-2 h-4 w-4" />
+              Print
+            </Button>
+          ) : null}
           <ThermalReceiptButton
             branchId={branchId}
             order={order}
@@ -330,6 +343,7 @@ export function ReceiptModal({
             storefrontUrl={storefrontQr?.url ?? null}
             autoPrint={autoPrint && !order.syncPending}
             className="w-full sm:w-auto rounded-xl"
+            onSentChange={setThermalSent}
           />
           <Button onClick={onClose} className="w-full sm:w-auto rounded-xl bg-[#0066FF] hover:bg-[#0052CC]">
             Done

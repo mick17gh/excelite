@@ -86,7 +86,12 @@ export function ReceiptPanel({
 }: ReceiptPanelProps) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [currentReceipt, setCurrentReceipt] = useState<ReceiptData | null>(receipt);
+  const [thermalSent, setThermalSent] = useState(false);
   const { formatCurrency } = useCurrency();
+
+  useEffect(() => {
+    setThermalSent(false);
+  }, [currentReceipt?.id, orderNumber]);
 
   useEffect(() => {
     setCurrentReceipt(receipt);
@@ -180,23 +185,26 @@ export function ReceiptPanel({
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-xs font-medium">{currentReceipt.receiptNumber}</span>
             <div className="flex items-center gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="h-8 w-8"
-                onClick={handlePrint}
-                title="Print receipt"
-                aria-label="Print receipt"
-              >
-                <Printer className="h-4 w-4" />
-              </Button>
+              {!thermalSent ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="h-8 w-8"
+                  onClick={handlePrint}
+                  title="Print receipt"
+                  aria-label="Print receipt"
+                >
+                  <Printer className="h-4 w-4" />
+                </Button>
+              ) : null}
               {printableOrder ? (
                 <ThermalReceiptButton
                   branchId={branchId}
                   order={printableOrder}
                   formatCurrency={formatCurrency}
                   iconOnly
+                  onSentChange={setThermalSent}
                 />
               ) : null}
               <Badge variant="secondary" className="text-xs">Generated</Badge>

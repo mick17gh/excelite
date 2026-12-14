@@ -146,10 +146,14 @@ that prints labels, and so on).
 1. Open the `servgo-print-relay` folder, then `install`, then `windows`.
 2. Double-click **`install.cmd`**.
 3. A window opens and, after a few seconds, shows
-   **"ServGo print relay 1.2.0 is running on http://127.0.0.1:9312"** in green.
-4. Press any key to close the window.
+   **"ServGo print relay … is running on http://127.0.0.1:9312"** in green.
+4. Press any key to close the **installer** window — that is safe. The relay keeps running
+   in the background with **no console window**.
 
 The relay now starts by itself every time this Windows user logs in, and restarts if it stops.
+You should **not** see a black Command Prompt left open after login; if you do, re-run this
+installer (older installs started the relay in a visible console, and closing that console
+stopped the relay).
 
 - Installed to: `%LOCALAPPDATA%\ServGoPrintRelay`
 - Log file: `%LOCALAPPDATA%\ServGoPrintRelay\relay.log`
@@ -386,7 +390,8 @@ Check the relay log first:
 | Problem | What to do |
 | --- | --- |
 | Installer says **"Node.js 18+ is required"** | Install the LTS from [nodejs.org](https://nodejs.org), close and reopen the window, and run the installer again. |
-| **"Relay offline"** in ServGo / <http://127.0.0.1:9312/health> doesn't open | The relay isn't running on this computer. Run the installer again and check the log. On Windows, check Task Scheduler has "ServGo Print Relay". |
+| **"Relay offline"** in ServGo / <http://127.0.0.1:9312/health> doesn't open | The relay isn't running on this computer. Run the installer again and check the log. On Windows, check Task Scheduler has "ServGo Print Relay" → Run. If a black console was open from an old install, re-run `install.cmd` so it starts hidden. |
+| Hub / relay dies when you close a black console | Old Windows install. Re-run `install\windows\install.cmd` (hub command if used). The relay should run with no console. |
 | **"Port 9312 is already in use"** in the log | The relay is already running, or another program uses the port. Install with another port (section 9) and update the relay address in ServGo. |
 | Relay is connected but **"Relay offline"** in Safari | Use Chrome or Edge. Safari blocks the secure ServGo site from reaching the relay. |
 | **"Cannot reach printer"** | Wrong IP, printer off, or on a different network. Print the self-test page, compare the IP with ServGo, and `ping` it. Set a DHCP reservation so the IP doesn't change. |
