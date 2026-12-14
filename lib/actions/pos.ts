@@ -5,10 +5,7 @@ import { db } from "@/lib/db";
 import { revalidatePath } from "next/cache";
 import { OrderStatus, OrderType } from "@/lib/generated/prisma/client";
 import { logCreate } from "@/lib/services/audit";
-import {
-  applyDefaultMenuItemSelections,
-  resolveMenuItemSelections,
-} from "@/lib/menu-selections";
+import { resolveCartLineSelections } from "@/lib/menu-selections";
 import { filterOrderItemsForKitchenStation } from "@/lib/kitchen/category-routing";
 import { getKitchenEligibleOrderItems } from "@/lib/kitchen/ticket-items";
 import { computeOrderTaxAmounts } from "@/lib/services/tax-calculation";
@@ -227,15 +224,45 @@ function revalidatePosCheckoutPaths() {
 
 export async function createPosOrder(input: CreatePosOrderInput) {
   try {
-    const branch = await db.branch.findUnique({
-      where: { id: input.branchId },
-      select: { organizationId: true },
-    });
-    if (!branch?.organizationId) {
+    const menuItemIds = [...new Set(input.items.map((i) => i.menuItemId))];
+    const { assertMenuItemsVisibleAtBranch } = await import(
+      "@/lib/menu/branch-availability.server"
+    );
+    const requestHeaders = await headers();
+
+    const [branchRow, tableModuleOn, session, visibilityCheck, menuItemsForStock] =
+      await Promise.all([
+        db.branch.findUnique({
+          where: { id: input.branchId },
+          select: {
+            organizationId: true,
+            taxRate: true,
+            taxName: true,
+            taxEnabled: true,
+            taxInclusive: true,
+            showTaxOnReceipt: true,
+            taxNumber: true,
+            showTaxNumberOnReceipt: true,
+            autoDiscountEnabled: true,
+            autoDiscountMode: true,
+            autoDiscountValue: true,
+            autoDiscountName: true,
+          },
+        }),
+        requireTableForDineInAtBranch(input.branchId),
+        auth.api.getSession({ headers: requestHeaders }),
+        assertMenuItemsVisibleAtBranch(menuItemIds, input.branchId),
+        db.menuItem.findMany({
+          where: { id: { in: menuItemIds } },
+          select: { id: true, name: true },
+        }),
+      ]);
+
+    if (!branchRow?.organizationId) {
       return { success: false, error: "Branch not found" };
     }
+    const branchTax = branchRow;
 
-    const tableModuleOn = await requireTableForDineInAtBranch(input.branchId);
     if (tableModuleOn && input.type === "DINE_IN" && !input.tableSessionId) {
       return {
         success: false,
@@ -243,23 +270,14 @@ export async function createPosOrder(input: CreatePosOrderInput) {
       };
     }
 
-    const session = await auth.api.getSession({ headers: await headers() });
+    if (!visibilityCheck.ok) {
+      return { success: false, error: visibilityCheck.error };
+    }
+
     const currentUserId = session?.user?.id ?? null;
 
     let tableSessionId: string | null = input.tableSessionId ?? null;
     let assignedBy: string | null = input.assignedBy ?? null;
-
-    const menuItemIds = [...new Set(input.items.map((i) => i.menuItemId))];
-    const { assertMenuItemsVisibleAtBranch } = await import(
-      "@/lib/menu/branch-availability.server"
-    );
-    const visibilityCheck = await assertMenuItemsVisibleAtBranch(
-      menuItemIds,
-      input.branchId
-    );
-    if (!visibilityCheck.ok) {
-      return { success: false, error: visibilityCheck.error };
-    }
 
     if (tableSessionId) {
       const check = await validateTableSessionForOrder(
@@ -270,13 +288,13 @@ export async function createPosOrder(input: CreatePosOrderInput) {
         return { success: false, error: check.error };
       }
       tableSessionId = check.sessionId;
-      const session = await db.tableSession.findUnique({
+      const tableSession = await db.tableSession.findUnique({
         where: { id: tableSessionId },
         select: { openedByUserId: true, tableId: true },
       });
-      if (session) {
-        assignedBy = assignedBy ?? session.openedByUserId;
-        await markTableOrdering(session.tableId);
+      if (tableSession) {
+        assignedBy = assignedBy ?? tableSession.openedByUserId;
+        await markTableOrdering(tableSession.tableId);
       }
     }
 
@@ -297,64 +315,34 @@ export async function createPosOrder(input: CreatePosOrderInput) {
     }
 
     const orderNumber = generateOrderNumber();
-    
-    // Fetch branch tax settings
-    const branchTax = await db.branch.findUnique({
-      where: { id: input.branchId },
-      select: {
-        taxRate: true,
-        taxName: true,
-        taxEnabled: true,
-        taxInclusive: true,
-        showTaxOnReceipt: true,
-        taxNumber: true,
-        showTaxNumberOnReceipt: true,
-        autoDiscountEnabled: true,
-        autoDiscountMode: true,
-        autoDiscountValue: true,
-        autoDiscountName: true,
-      },
-    });
 
-    const resolvedLines: {
-      menuItemId: string;
-      quantity: number;
-      unitPrice: number;
-      lineTotal: number;
-      notes?: string;
-      configurationLabel: string | null;
-      configurationKey: string | null;
-      optionIds: string[];
-    }[] = [];
+    const selections = await resolveCartLineSelections(
+      input.items.map((it) => ({
+        menuItemId: it.menuItemId,
+        menuItemOptionIds: it.menuItemOptionIds,
+      })),
+    );
+    if (!selections.ok) {
+      return { success: false, error: selections.error };
+    }
 
-    for (const it of input.items) {
-      const withDefaults = await applyDefaultMenuItemSelections(
-        it.menuItemId,
-        it.menuItemOptionIds
-      );
-      const resolved = await resolveMenuItemSelections(it.menuItemId, withDefaults);
-      if (!resolved.ok) {
-        return { success: false, error: resolved.error };
-      }
+    const resolvedLines = input.items.map((it, index) => {
+      const resolved = selections.data[index];
       const quantity = it.quantity || 1;
-      const unitPrice = resolved.data.unitPrice;
+      const unitPrice = resolved.unitPrice;
       const lineTotal = Math.round(quantity * unitPrice * 100) / 100;
-      resolvedLines.push({
+      return {
         menuItemId: it.menuItemId,
         quantity,
         unitPrice,
         lineTotal,
         notes: it.notes,
-        configurationLabel: resolved.data.configurationLabel || null,
-        configurationKey: resolved.data.configurationKey || null,
-        optionIds: resolved.data.resolvedOptionIds,
-      });
-    }
-
-    const menuItemsForStock = await db.menuItem.findMany({
-      where: { id: { in: menuItemIds } },
-      select: { id: true, name: true },
+        configurationLabel: resolved.configurationLabel || null,
+        configurationKey: resolved.configurationKey || null,
+        optionIds: resolved.resolvedOptionIds,
+      };
     });
+
     const menuNameMap = new Map(menuItemsForStock.map((m) => [m.id, m.name]));
 
     const { assertCartStockAvailable } = await import(
@@ -367,7 +355,8 @@ export async function createPosOrder(input: CreatePosOrderInput) {
         quantity: l.quantity,
         menuItemOptionIds: l.optionIds,
         menuItemName: menuNameMap.get(l.menuItemId),
-      }))
+        optionsAlreadyResolved: true,
+      })),
     );
     if (!stockCheck.ok) {
       return { success: false, error: stockCheck.error };

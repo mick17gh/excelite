@@ -940,6 +940,65 @@ export function PosContent({
         return;
       }
 
+      // Show receipt immediately from cart totals; swap in server order when ready.
+      const checkoutItems = cart.map((l) => ({
+        menuItemId: l.menuItemId,
+        quantity: l.quantity,
+        unitPrice: l.unitPrice,
+        menuItemOptionIds: l.menuItemOptionIds,
+      }));
+      const receiptItems = cart.map((l) => ({
+        menuItem: { name: l.name },
+        configurationLabel: l.configurationLabel || null,
+        quantity: l.quantity,
+        unitPrice: l.unitPrice,
+        lineTotal: l.unitPrice * l.quantity,
+      }));
+      setCompletedOrder({
+        orderNumber: "…",
+        type: paymentData.orderType,
+        paymentMethod: paymentData.paymentMethod,
+        payments: paymentData.tenders?.map((t) => ({
+          paymentMethod: t.method,
+          amount: t.amount,
+        })),
+        total,
+        subtotal: cartNetSubtotal,
+        tax,
+        discount: cartDiscount.total,
+        autoDiscountAmount: cartDiscount.autoAmount,
+        autoDiscountLabel: cartDiscount.autoLabel,
+        deliveryFee: paymentData.deliveryFee ?? 0,
+        taxInclusive: taxSettings.inclusive,
+        showTaxOnReceipt: taxSettings.showTaxOnReceipt,
+        taxNumber: taxSettings.taxNumber,
+        showTaxNumberOnReceipt: taxSettings.showTaxNumberOnReceipt,
+        taxName: taxSettings.name,
+        taxRate: taxSettings.rate,
+        branch: branch
+          ? {
+              name: branch.name,
+              code: branch.code,
+              taxInclusive: taxSettings.inclusive,
+              showTaxOnReceipt: taxSettings.showTaxOnReceipt,
+              taxNumber: taxSettings.taxNumber,
+              showTaxNumberOnReceipt: taxSettings.showTaxNumberOnReceipt,
+              taxName: taxSettings.name,
+              taxRate: taxSettings.rate,
+            }
+          : {},
+        createdAt: new Date().toISOString(),
+        customerName: paymentData.customerName,
+        items: receiptItems,
+        change: paymentData.change,
+        notes: paymentData.notes,
+        finalizing: true,
+      });
+      setIsPaymentOpen(false);
+      setIsReceiptOpen(true);
+      setCart([]);
+      setMobileCartOpen(false);
+
       try {
         const timer = createCheckoutTimer("client checkoutPosOrder");
         const result = await checkoutPosOrder({
@@ -949,12 +1008,7 @@ export function PosContent({
             paymentData.orderType === "DINE_IN" ? tableSessionId ?? undefined : undefined,
           customerId: paymentData.customerId,
           customerName: paymentData.customerName,
-          items: cart.map((l) => ({
-            menuItemId: l.menuItemId,
-            quantity: l.quantity,
-            unitPrice: l.unitPrice,
-            menuItemOptionIds: l.menuItemOptionIds,
-          })),
+          items: checkoutItems,
           paymentMethod: paymentData.paymentMethod,
           notes: paymentData.notes,
           sendToKitchen: autoSendToKitchen,
@@ -973,7 +1027,8 @@ export function PosContent({
         timer.done();
         if (!result.success) {
           toast.error(result.error || "Failed to complete order");
-          setIsPaymentOpen(false);
+          setIsReceiptOpen(false);
+          setCompletedOrder(null);
           return;
         }
 
@@ -986,9 +1041,8 @@ export function PosContent({
             amount: t.amount,
           })),
           change: payment.change ?? paymentData.change,
+          finalizing: false,
         });
-        setIsPaymentOpen(false);
-        setIsReceiptOpen(true);
 
         if (autoSendToKitchen) {
           toast.success("Order sent to kitchen", {
@@ -999,11 +1053,11 @@ export function PosContent({
             description: `Order #${order.orderNumber}`,
           });
         }
-        setCart([]);
-        setMobileCartOpen(false);
         void refreshStockAvailability();
       } catch (e) {
         console.warn("[POS] Network error, queueing offline:", e);
+        setIsReceiptOpen(false);
+        setCompletedOrder(null);
         await queueOffline();
       }
     });
@@ -1054,7 +1108,7 @@ export function PosContent({
         {/* Header Controls */}
         <div className={posToolbarClass}>
           <div className="flex flex-col gap-2">
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 items-center justify-between gap-2">
               <div className={cn(posBranchSelectorWrapperClass, "min-w-0 flex-1 lg:max-w-[300px]")}>
                 <div className={posBranchIconClass}>
                   <Store className="h-4 w-4" />
@@ -1079,7 +1133,7 @@ export function PosContent({
               </div>
 
               <div
-                className={cn(posOrderTypeTabListClass, "h-11 shrink-0")}
+                className={cn(posOrderTypeTabListClass, "ml-auto h-11 shrink-0")}
                 role="group"
                 aria-label={businessMode === "RETAIL" ? "Sale type" : "Order type"}
               >

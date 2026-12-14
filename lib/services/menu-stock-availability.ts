@@ -1,5 +1,8 @@
 import { db } from "@/lib/db";
-import { applyDefaultMenuItemSelections } from "@/lib/menu-selections";
+import {
+  applyDefaultMenuItemSelectionsFromCatalog,
+  loadMenuItemSelectionCatalog,
+} from "@/lib/menu-selections";
 import { isBlockingSalesWhenOutOfStock } from "@/lib/inventory/sales-stock-policy";
 
 export type StockCheckLine = {
@@ -7,6 +10,8 @@ export type StockCheckLine = {
   quantity: number;
   menuItemOptionIds?: string[];
   menuItemName?: string;
+  /** When true, menuItemOptionIds are already final (skip per-line catalog defaulting). */
+  optionsAlreadyResolved?: boolean;
 };
 
 export type StockShortage = {
@@ -26,12 +31,20 @@ async function aggregateSkuRequirements(
 ): Promise<Map<string, { sku: string; totalQty: number }>> {
   const menuItemIds = [...new Set(lines.map((l) => l.menuItemId))];
 
-  const linesWithOptions = await Promise.all(
-    lines.map(async (line) => ({
-      ...line,
-      optionIds: await applyDefaultMenuItemSelections(line.menuItemId, line.menuItemOptionIds),
-    }))
-  );
+  const needsDefaults = lines.some((l) => !l.optionsAlreadyResolved);
+  const catalog = needsDefaults
+    ? await loadMenuItemSelectionCatalog(menuItemIds)
+    : null;
+
+  const linesWithOptions = lines.map((line) => ({
+    ...line,
+    optionIds: line.optionsAlreadyResolved
+      ? [...new Set(line.menuItemOptionIds || [])]
+      : applyDefaultMenuItemSelectionsFromCatalog(
+          catalog?.get(line.menuItemId),
+          line.menuItemOptionIds,
+        ),
+  }));
 
   const allOptionIds = [...new Set(linesWithOptions.flatMap((l) => l.optionIds))];
 

@@ -54,6 +54,8 @@ type ReceiptOrderShape = Record<string, unknown> & ReceiptDisplayOrder & {
   })[];
   notes?: string;
   syncPending?: boolean;
+  /** Online checkout: receipt shown before server finishes settling. */
+  finalizing?: boolean;
 };
 
 type StorefrontQr = { url: string } | null;
@@ -186,7 +188,7 @@ export function ReceiptModal({
         <DialogHeader className="shrink-0 px-6 py-4 servgo-header-gradient text-white border-b border-white/10">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0066FF]/20">
-              {order.syncPending ? (
+              {order.syncPending || order.finalizing ? (
                 <Receipt className="h-5 w-5 text-white" />
               ) : (
                 <CheckCircle2 className="h-5 w-5 text-[#4ADE80]" />
@@ -194,7 +196,11 @@ export function ReceiptModal({
             </div>
             <div>
               <DialogTitle className="text-lg font-semibold text-white">
-                {order.syncPending ? "Receipt queued" : "Sale complete"}
+                {order.syncPending
+                  ? "Receipt queued"
+                  : order.finalizing
+                    ? "Completing sale…"
+                    : "Sale complete"}
               </DialogTitle>
               <DialogDescription className="text-white/60">
                 Order #{order.orderNumber}
@@ -207,6 +213,10 @@ export function ReceiptModal({
           {order.syncPending ? (
             <div className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-950 dark:text-amber-100">
               Queued on this device — will sync when you are back online.
+            </div>
+          ) : order.finalizing ? (
+            <div className="mb-4 rounded-xl border border-[#0066FF]/30 bg-[#0066FF]/8 px-3 py-2.5 text-sm text-[#001F5C]">
+              Finishing payment on the server — receipt is ready to review.
             </div>
           ) : (
             <div className="mb-4 rounded-xl border border-[#0066FF]/30 bg-[#0066FF]/8 px-3 py-2.5 text-sm text-[#166534]">
@@ -306,7 +316,7 @@ export function ReceiptModal({
           </div>
         </div>
 
-        {hasThermal && !order.syncPending ? (
+        {hasThermal && !order.syncPending && !order.finalizing ? (
           <div className="flex shrink-0 items-center gap-2 border-t px-6 py-2 text-xs text-muted-foreground">
             <Switch
               id="receipt-auto-print"
@@ -336,15 +346,17 @@ export function ReceiptModal({
               Print
             </Button>
           ) : null}
-          <ThermalReceiptButton
-            branchId={branchId}
-            order={order}
-            formatCurrency={formatCurrency}
-            storefrontUrl={storefrontQr?.url ?? null}
-            autoPrint={autoPrint && !order.syncPending}
-            className="w-full sm:w-auto rounded-xl"
-            onSentChange={setThermalSent}
-          />
+          {!order.syncPending && !order.finalizing ? (
+            <ThermalReceiptButton
+              branchId={branchId}
+              order={order}
+              formatCurrency={formatCurrency}
+              storefrontUrl={storefrontQr?.url ?? null}
+              autoPrint={autoPrint}
+              className="w-full sm:w-auto rounded-xl"
+              onSentChange={setThermalSent}
+            />
+          ) : null}
           <Button onClick={onClose} className="w-full sm:w-auto rounded-xl bg-[#0066FF] hover:bg-[#0052CC]">
             Done
           </Button>
