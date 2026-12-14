@@ -2,6 +2,7 @@
 
 import { SerwistProvider } from "@serwist/next/react";
 import { useEffect, type ReactNode } from "react";
+import { PwaUpdatePrompt } from "@/components/pwa-update-prompt";
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -28,6 +29,7 @@ export function PwaProvider({ children }: { children: ReactNode }) {
   return (
     <SerwistProvider swUrl="/sw.js" disable={isDev} register={!isDev}>
       {children}
+      {!isDev ? <PwaUpdatePrompt /> : null}
     </SerwistProvider>
   );
 }

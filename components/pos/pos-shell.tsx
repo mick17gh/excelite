@@ -20,6 +20,7 @@ import { SERVGO_BRAND } from "@/lib/brand-config";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
 import { SessionIdleGate } from "@/components/session/session-idle-gate";
+import { PwaInstallButton } from "@/components/pwa-install-button";
 import { toast } from "sonner";
 
 interface PosShellProps {
@@ -110,6 +111,7 @@ export function PosShell({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <PwaInstallButton />
             <Button
               variant="ghost"
               size="sm"

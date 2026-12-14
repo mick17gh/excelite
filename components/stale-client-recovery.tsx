@@ -64,19 +64,12 @@ export function StaleClientRecovery() {
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
 
-    // New SW took over while this tab was frozen (common after deploy + lock screen).
-    let refreshing = false;
-    const onControllerChange = () => {
-      if (refreshing) return;
-      refreshing = true;
-      reloadOnce("serviceWorker.controllerchange");
-    };
-    navigator.serviceWorker?.addEventListener("controllerchange", onControllerChange);
+    // Intentional updates go through PwaUpdatePrompt (user clicks Refresh).
+    // Do not auto-reload on every controllerchange — that fights the update banner.
 
     return () => {
       window.removeEventListener("error", onError);
       window.removeEventListener("unhandledrejection", onRejection);
-      navigator.serviceWorker?.removeEventListener("controllerchange", onControllerChange);
     };
   }, []);
 

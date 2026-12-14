@@ -34,7 +34,8 @@ const printRelayBypass = {
 
 const serwist = new Serwist({
   precacheEntries: filterPrecacheEntries(self.__SW_MANIFEST),
-  skipWaiting: true,
+  // Stay waiting until the app UI posts SKIP_WAITING (update prompt).
+  skipWaiting: false,
   clientsClaim: true,
   navigationPreload: true,
   runtimeCaching: [printRelayBypass, ...defaultCache],

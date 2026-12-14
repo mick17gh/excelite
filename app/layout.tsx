@@ -32,15 +32,19 @@ export const metadata: Metadata = {
     "Simple point-of-sale software for small businesses. Sell in minutes, track orders, manage products and inventory from one easy dashboard.",
   keywords: ["POS", "point of sale", "small business", "inventory", "retail", "restaurant POS"],
   icons: {
-    icon: "/servgo.jpeg",
-    shortcut: "/servgo.jpeg",
-    apple: "/servgo.jpeg",
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    shortcut: "/icons/icon-192.png",
+    apple: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
   },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
     title: SERVGO_BRAND.shortName,
   },
+  manifest: "/manifest.webmanifest",
   formatDetection: {
     telephone: false,
   },
